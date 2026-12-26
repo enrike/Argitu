@@ -1,8 +1,8 @@
 # Argitu
 
-**Adaptive spectral EQ for mixing and mastering.**
+**Adaptive spectral equalization for mixing and mastering.**
 
-Argitu is a stereo audio effect. It continuously analyses the incoming spectrum and applies a frequency-dependent correction to reduce resonances, muddiness, harshness and sibilance, or lift quieter spectral regions. This version is based on the complete Aire 2 engine, not the earlier Aire prototype.
+Argitu is an adaptive spectral equalizer that continuously analyses the incoming audio and reshapes its frequency balance in real time. Rather than relying on fixed EQ curves, it responds to the spectral character of the signal, reducing excessive resonances, bringing out masked detail and improving clarity while preserving the original tonal character. Its controls let you shape the correction from subtle, broad tonal adjustments to precise, dynamic spectral processing.
 
 ## Features
 

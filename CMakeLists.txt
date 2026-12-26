@@ -39,10 +39,14 @@ smtg_setup_symbol_visibility()
 
 find_path(CAIRO_INCLUDE_DIR NAMES cairo.h PATH_SUFFIXES cairo REQUIRED)
 find_library(CAIRO_LIBRARY NAMES cairo cairo-2 REQUIRED)
-smtg_add_vst3plugin(Argitu vst3/argitu_vst3.cpp src/argitu_ui.c)
+smtg_add_vst3plugin(Argitu vst3/argitu_vst3.cpp src/argitu_ui.c vst3/argitu_win_deps.cpp)
 target_include_directories(Argitu PRIVATE "${CAIRO_INCLUDE_DIR}")
 target_compile_definitions(Argitu PRIVATE UNICODE _UNICODE NOMINMAX)
 if(MSVC)
   target_compile_options(Argitu PRIVATE /utf-8)
+  # The host may load the VST3 with bare LoadLibraryW. Defer Cairo until our
+  # loader can resolve it and its dependencies relative to the VST3 module.
+  target_link_options(Argitu PRIVATE /DELAYLOAD:cairo-2.dll)
+  target_link_libraries(Argitu PRIVATE delayimp)
 endif()
 target_link_libraries(Argitu PRIVATE sdk argitu_dsp "${CAIRO_LIBRARY}" user32 gdi32)

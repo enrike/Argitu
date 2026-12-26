@@ -1,7 +1,11 @@
 name: Build and test Argitu
 on:
   push:
+    paths-ignore:
+      - 'README.md'
   pull_request:
+    paths-ignore:
+      - 'README.md'
   workflow_dispatch:
 permissions:
   contents: read
@@ -62,6 +66,24 @@ jobs:
             $validator = Get-ChildItem build -Recurse -File -Filter validator.exe | Select-Object -First 1
           }
           if (-not $validator) { throw 'SDK validator not found' }
+          # Verify the packaged dependency chain independently, with the same
+          # restricted DLL search flags used by the native editor.
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class BundleDependencyCheck {
+            [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+            public static extern IntPtr LoadLibraryEx(string path, IntPtr reserved, uint flags);
+            [DllImport("kernel32.dll")]
+            public static extern bool FreeLibrary(IntPtr module);
+          }
+          '@
+          $cairo = Join-Path $bundle.FullName 'Contents/x86_64-win/cairo-2.dll'
+          $loaded = [BundleDependencyCheck]::LoadLibraryEx($cairo, [IntPtr]::Zero, 0x1100)
+          if ($loaded -eq [IntPtr]::Zero) {
+            throw "Bundled Cairo dependency failed to load: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+          }
+          [BundleDependencyCheck]::FreeLibrary($loaded) | Out-Null
           & $validator.FullName $bundle.FullName
           if ($LASTEXITCODE -ne 0) { throw 'VST3 validator failed' }
           New-Item -ItemType Directory -Force dist | Out-Null

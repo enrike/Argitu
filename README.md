@@ -1,5 +1,7 @@
 # Argitu — Adaptive Spectral EQ
 
+[![Build and test Argitu](https://github.com/enrike/Argitu/actions/workflows/build.yml/badge.svg)](https://github.com/enrike/Argitu/actions/workflows/build.yml)
+
 Argitu is an experimental adaptive spectral equalizer for stereo audio, intended primarily for mixing and mastering. It continuously analyzes the incoming spectrum and adjusts the relative balance between locally dominant and weaker spectral regions.
 
 The name *Argitu* means “to clarify” or “to illuminate” in Basque.

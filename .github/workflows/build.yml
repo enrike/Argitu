@@ -41,8 +41,6 @@ jobs:
           if-no-files-found: error
   vst3-windows:
     runs-on: windows-2022
-    env:
-      VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}/argitu-vcpkg-cache,readwrite
     steps:
       - uses: actions/checkout@v4
       - name: Fetch pinned VST3 SDK
@@ -54,6 +52,8 @@ jobs:
           path: ${{ runner.temp }}/argitu-vcpkg-cache
           key: argitu-vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
       - name: Configure
+        env:
+          VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}/argitu-vcpkg-cache,readwrite
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force "${{ runner.temp }}/argitu-vcpkg-cache" | Out-Null

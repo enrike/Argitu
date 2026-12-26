@@ -41,6 +41,40 @@ jobs:
           name: Argitu-LV2-Linux-x64
           path: dist/
           if-no-files-found: error
+  vst3-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux VST3 build dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential cmake ninja-build pkg-config libx11-dev libcairo2-dev xvfb xauth
+      - name: Fetch pinned VST3 SDK
+        run: git clone --depth 1 --branch v3.8.0_build_66 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git sdk
+      - name: Configure and build VST3
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVST3_SDK_ROOT="$PWD/sdk"
+          cmake --build build --target Argitu validator argitu_linux_ui_smoke argitu_linux_vst3_smoke --parallel 3
+      - name: Validate VST3, test native editor and package
+        run: |
+          bundle="$(find build -type d -name Argitu.vst3 -print -quit)"
+          test -n "$bundle" && test -f "$bundle/Contents/x86_64-linux/Argitu.so"
+          validator="$(find build -type f -name validator -perm -111 -print -quit)"
+          smoke="$(find build -type f -name argitu_linux_ui_smoke -perm -111 -print -quit)"
+          test -n "$validator" && test -n "$smoke"
+          vstsmoke="$(find build -type f -name argitu_linux_vst3_smoke -perm -111 -print -quit)"
+          test -n "$vstsmoke"
+          xvfb-run -a "$smoke"
+          xvfb-run -a "$vstsmoke" "$bundle/Contents/x86_64-linux/Argitu.so"
+          xvfb-run -a "$validator" "$bundle"
+          ldd "$bundle/Contents/x86_64-linux/Argitu.so" | tee /tmp/argitu-deps
+          if grep -q 'not found' /tmp/argitu-deps; then exit 1; fi
+          mkdir -p dist
+          cp -r "$bundle" LICENSE README.md THIRD_PARTY.md assets dist/
+          cp sdk/LICENSE.txt dist/VST3-SDK-LICENSE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Argitu-VST3-Linux-x64
+          path: dist/
+          if-no-files-found: error
   vst3-windows:
     runs-on: windows-2022
     steps:
@@ -228,8 +262,8 @@ jobs:
           path: Argitu-VST3-macOS-Universal.zip
           if-no-files-found: error
   publish:
-    needs: [lv2-linux, vst3-windows]
-    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-v2.0.1]')))
+    needs: [lv2-linux, vst3-linux, vst3-windows]
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-v2.0.2]')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -246,13 +280,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.1' }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.2' }}
           TARGET: ${{ github.sha }}
         run: |
-          for name in Argitu-LV2-Linux-x64 Argitu-VST3-Windows-x64; do
+          for name in Argitu-LV2-Linux-x64 Argitu-VST3-Linux-x64 Argitu-VST3-Windows-x64; do
             (cd "packages/$name" && zip -r "../../$name.zip" .)
           done
-          gh release create "$TAG" Argitu-LV2-Linux-x64.zip Argitu-VST3-Windows-x64.zip --target "$TARGET" --title "Argitu $TAG" --notes "New ixi audio visual design with linear controls and unchanged spectral engine and plugin identifiers. Includes Linux LV2 and Windows VST3. See README for installation and known limitations."
+          gh release create "$TAG" Argitu-LV2-Linux-x64.zip Argitu-VST3-Linux-x64.zip Argitu-VST3-Windows-x64.zip --target "$TARGET" --title "Argitu $TAG" --notes "Adds native Linux VST3 with the same spectral engine and interface, retaining existing plugin identifiers. Includes Linux LV2/VST3 and Windows VST3. See README for installation and known limitations."
   publish-macos:
     needs: [macos-universal, publish]
     if: github.event_name == 'push' && needs.publish.result == 'success'
@@ -267,7 +301,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.1' }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.2' }}
         run: |
           gh release upload "$TAG" Argitu-VST3-macOS-Universal.zip
-          gh release edit "$TAG" --notes "New ixi audio visual design with linear controls and unchanged spectral engine and plugin identifiers. Includes Linux LV2, Windows VST3 and macOS Universal VST3 (ad-hoc signed, not notarized). See README for installation and known limitations."
+          gh release edit "$TAG" --notes "Adds native Linux VST3 with the same spectral engine and interface, retaining existing plugin identifiers. Includes Linux LV2/VST3, Windows VST3 and macOS Universal VST3 (ad-hoc signed, not notarized). See README for installation and known limitations."

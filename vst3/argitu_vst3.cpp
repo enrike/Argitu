@@ -104,6 +104,7 @@ class Controller final : public EditController, public IDataExchangeReceiver {
  std::mutex frameMutex_;
  Frame frame_{};
  uint64 serial_=0;
+
  DataExchangeReceiverHandler receiver_{this};
  Editor* editor_=nullptr;
 public:
@@ -145,11 +146,45 @@ public:
  END_DEFINE_INTERFACES(EditController)
  REFCOUNT_METHODS(EditController)
 };
+#if defined(__linux__)
+// A separate ref-counted handler avoids a view/host lifetime cycle.
+class X11Timer final : public FObject, public Linux::ITimerHandler {
+ void (*tick_)(void*);
+ void* context_;
+public:
+ X11Timer(void (*tick)(void*),void* context):tick_(tick),context_(context){}
+ void detach(){context_=nullptr;}
+ void PLUGIN_API onTimer() override {if(context_)tick_(context_);}
+ OBJ_METHODS(X11Timer,FObject)
+ DEFINE_INTERFACES
+  DEF_INTERFACE(Linux::ITimerHandler)
+ END_DEFINE_INTERFACES(FObject)
+ REFCOUNT_METHODS(FObject)
+};
+#endif
 class Editor final : public CPluginView {
  Controller* controller_;
  void* ui_=nullptr;
  std::array<bool,parameterCount> grabbed_{};
  uint64 serial_=0;
+#if defined(__linux__)
+ Linux::IRunLoop* runLoop_=nullptr;
+ X11Timer* timer_=nullptr;
+ static void tick(void* handle){auto& e=*static_cast<Editor*>(handle);if(e.ui_)argitu_ui_tick(e.ui_);}
+ bool startTimer(){
+  // Hosts expose the run loop via IPlugFrame or the controller host context.
+  if(plugFrame)plugFrame->queryInterface(Linux::IRunLoop::iid,reinterpret_cast<void**>(&runLoop_));
+  if(!runLoop_&&controller_->getHostContext())controller_->getHostContext()->queryInterface(Linux::IRunLoop::iid,reinterpret_cast<void**>(&runLoop_));
+  if(!runLoop_)return false;
+  timer_=new X11Timer(tick,this);
+  if(runLoop_->registerTimer(timer_,33)==kResultOk)return true;
+  timer_->detach();timer_->release();timer_=nullptr;runLoop_->release();runLoop_=nullptr;return false;
+ }
+ void stopTimer(){
+  if(timer_){timer_->detach();runLoop_->unregisterTimer(timer_);timer_->release();timer_=nullptr;}
+  if(runLoop_){runLoop_->release();runLoop_=nullptr;}
+ }
+#endif
  static void write(LV2UI_Controller handle,uint32 port,uint32 size,uint32 format,const void* bytes){
   auto& e=*static_cast<Editor*>(handle);size_t i=slotForPort(port);
   if(i>=parameterCount||size!=sizeof(float)||format||!bytes)return;
@@ -183,6 +218,8 @@ public:
  tresult PLUGIN_API isPlatformTypeSupported(FIDString type) override {
   #if defined(__APPLE__)
   return type&&!std::strcmp(type,kPlatformTypeNSView)?kResultTrue:kResultFalse;
+#elif defined(__linux__)
+  return type&&!std::strcmp(type,kPlatformTypeX11EmbedWindowID)?kResultTrue:kResultFalse;
 #else
   return type&&!std::strcmp(type,kPlatformTypeHWND)?kResultTrue:kResultFalse;
 #endif
@@ -194,9 +231,16 @@ public:
   if(!ui_){CPluginView::removed();return kResultFalse;}
   controller_->editorOpened(this);
   for(size_t i=0;i<parameterCount;++i)update(static_cast<ParamID>(i),controller_->getParamNormalized(static_cast<ParamID>(i)));
-  argitu_ui_set_poll(ui_,poll,this);return kResultOk;
+  argitu_ui_set_poll(ui_,poll,this);
+#if defined(__linux__)
+  if(!startTimer()){removed();return kResultFalse;}
+#endif
+  return kResultOk;
  }
  tresult PLUGIN_API removed() override{
+ #if defined(__linux__)
+  stopTimer();
+ #endif
   controller_->editorClosed(this);
   if(ui_){argitu_ui_close(ui_);ui_=nullptr;}
   return CPluginView::removed();
@@ -375,7 +419,7 @@ public:
 
 BEGIN_FACTORY_DEF("Enrique Hurtado","https://www.ixi-audio.net/","")
  DEF_CLASS2(INLINE_UID_FROM_FUID(processorUID),PClassInfo::kManyInstances,
-  kVstAudioEffectClass,"Argitu",Vst::kDistributable,"Fx|EQ","2.0.1",kVstVersionString,Processor::createInstance)
+  kVstAudioEffectClass,"Argitu",Vst::kDistributable,"Fx|EQ","2.0.2",kVstVersionString,Processor::createInstance)
  DEF_CLASS2(INLINE_UID_FROM_FUID(controllerUID),PClassInfo::kManyInstances,
-  kVstComponentControllerClass,"Argitu Controller",0,"","2.0.1",kVstVersionString,Controller::createInstance)
+  kVstComponentControllerClass,"Argitu Controller",0,"","2.0.2",kVstVersionString,Controller::createInstance)
 END_FACTORY

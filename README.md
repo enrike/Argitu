@@ -19,20 +19,27 @@ Argitu is an adaptive spectral equalizer that continuously analyses the incoming
 
 ## Downloads
 
-See [GitHub Releases](https://github.com/enrike/Argitu/releases) for published builds. The targets are Linux x86-64 (LV2), Windows x64 (VST3) and macOS (Universal VST3 for Intel and Apple Silicon). The native editors share the same Cairo renderer and controls. Testing in Windows and macOS DAWs is still pending. The ten factory presets are included in LV2; VST3 factory presets are not yet provided.
+See [GitHub Releases](https://github.com/enrike/Argitu/releases) for published builds. The targets are Linux x86-64 (LV2 and VST3), Windows x64 (VST3) and macOS (Universal VST3 for Intel and Apple Silicon). The native editors share the same Cairo renderer and controls. Testing in VST3-compatible DAWs is still pending. On Linux, the VST3 editor uses X11 (including XWayland when supported by the host). The ten factory presets are included in LV2; VST3 factory presets are not yet provided.
 
-The old 0.1 prototype is retired. Argitu 2 introduced new plugin identifiers; sessions using that earlier prototype will not automatically migrate. The 2.0.1 interface update retains the 2.0.0 plugin identifiers and DSP parameters.
+The old 0.1 prototype is retired. Argitu 2 introduced new plugin identifiers; sessions using that earlier prototype will not automatically migrate. The 2.0.1 interface update and 2.0.2 Linux VST3 port retain the 2.0.0 plugin identifiers and DSP parameters. LV2 and VST3 are separate plugin formats; a saved LV2 instance will not automatically switch to VST3.
 
 ### Linux
 
-Extract the ZIP and copy the entire `Argitu.lv2` directory to `~/.lv2/`:
+For **LV2**, extract its ZIP and copy the entire `Argitu.lv2` directory to `~/.lv2/`:
 
 ```sh
 mkdir -p ~/.lv2
 cp -r Argitu.lv2 ~/.lv2/
 ```
 
-Restart or rescan your DAW. The plugin requires X11 and Cairo for its native editor and is stereo only.
+For **VST3**, extract its ZIP and copy the complete bundle to `~/.vst3/`:
+
+```sh
+mkdir -p ~/.vst3
+cp -r Argitu.vst3 ~/.vst3/
+```
+
+Restart or rescan your DAW. Both formats use X11 and Cairo for the editor and are stereo only; the VST3 editor needs a host supporting the X11 VST3 run loop. A native Wayland editor is not provided. The x86-64 Linux binaries are built on Ubuntu 24.04.
 
 ### macOS
 
@@ -76,6 +83,16 @@ sh build.sh
 python3 tests/test_basico.py
 ```
 
+Linux VST3 (Ubuntu / Debian; CMake 3.25+, C++17, and the same X11/Cairo development packages):
+
+```sh
+sudo apt install build-essential cmake ninja-build pkg-config libx11-dev libcairo2-dev git xvfb xauth
+git clone --branch v3.8.0_build_66 --recurse-submodules https://github.com/steinbergmedia/vst3sdk.git sdk
+cmake -S . -B build-vst3 -G Ninja -DCMAKE_BUILD_TYPE=Release -DVST3_SDK_ROOT="$PWD/sdk"
+cmake --build build-vst3 --target Argitu validator argitu_linux_ui_smoke --parallel
+xvfb-run -a ./build-vst3/argitu_linux_ui_smoke
+```
+
 Windows: Visual Studio 2022 with C++ tools, CMake, vcpkg, and the [VST3 SDK](https://github.com/steinbergmedia/vst3sdk) v3.8.0_build_66, cloned recursively. Run in PowerShell:
 
 ```powershell
@@ -86,7 +103,7 @@ cmake --build build --config Release --target Argitu --parallel
 
 macOS: install Xcode command-line tools, CMake, pkg-config and vcpkg. Use the same recursive SDK checkout and configure with the vcpkg toolchain, `-G Xcode`, `-DCMAKE_OSX_ARCHITECTURES=arm64` (or `x86_64`), `-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0` and `-DVCPKG_TARGET_TRIPLET=arm64-osx` (or `x64-osx`). The workflow builds and validates both architectures, then merges them with `lipo` and signs the result ad hoc.
 
-GitHub Actions runs the Linux DSP tests, builds and tests the full Linux editor, builds Windows and macOS VST3 and runs the Steinberg validator before release packaging. The original automated DSP tests cover neutrality, Delta, bypass, sample-rate dependent latency, stereo linking, irregular buffers, extreme settings, and abrupt automation at 44.1, 48, 96 and 192 kHz.
+GitHub Actions runs the Linux DSP tests, builds and tests the full Linux editor, builds Linux, Windows and macOS VST3 and runs the Steinberg validator before release packaging. The original automated DSP tests cover neutrality, Delta, bypass, sample-rate dependent latency, stereo linking, irregular buffers, extreme settings, and abrupt automation at 44.1, 48, 96 and 192 kHz.
 
 The plugin reports 2048 samples of latency at 44.1/48 kHz, 4096 at 96 kHz and 8192 at 192 kHz. A DAW with plugin delay compensation is recommended.
 

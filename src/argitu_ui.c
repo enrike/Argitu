@@ -79,7 +79,7 @@ typedef struct {
 #elif defined(__APPLE__)
     NSView *win; NSTimer *timer; double pixel_scale; void (*poll)(void *); void *poll_context;
 #else
-    Display *dpy; Window win;
+    Display *dpy; Window win; int vst3; void (*poll)(void *); void *poll_context;
 #endif
     cairo_surface_t *surf, *back, *logo; int pw, ph; double sc, ox, oy; int zoom, requested_zoom;
     float v[P_COUNT], slot[P_COUNT]; int slot_b;
@@ -358,7 +358,7 @@ static void paint(Ui *u,cairo_t *c,int all) {
         }
         rule(c,24,531,936,531,LINE);
         col(c,hv==HIT_NONE?DIM:TXT,1);text(c,help,24,549,11,0,0);
-        col(c,DIM,1);text(c,"v2.0.1",936,549,10,0,1);
+        col(c,DIM,1);text(c,"v2.0.2",936,549,10,0,1);
     }
 }
 static void draw(Ui *u,int all) {
@@ -416,7 +416,8 @@ static void set_hints(Ui *u, int w, int h) {
 #endif
 static void set_size(Ui *u, int w, int h) {
 #if !defined(_WIN32) && !defined(__APPLE__)
-    guard(u->dpy); set_hints(u, w, h); XResizeWindow(u->dpy, u->win, (unsigned)w, (unsigned)h); unguard(u->dpy);
+    /* A VST3 host owns the outer size; resize its child only in onSize. */
+    if (!u->vst3) { guard(u->dpy); set_hints(u, w, h); XResizeWindow(u->dpy, u->win, (unsigned)w, (unsigned)h); unguard(u->dpy); }
 #endif
     if (u->resize && u->resize->ui_resize) u->resize->ui_resize(u->resize->handle, w, h);
 }
@@ -567,12 +568,39 @@ static void port_event(LV2UI_Handle h, uint32_t port, uint32_t size, uint32_t fo
 
 #if !defined(_WIN32) && !defined(__APPLE__)
 static void cleanup(LV2UI_Handle h) {
-    Ui *u = h; guard(u->dpy);
+    Ui *u = h; if (!u) return;
+    if (u->drag >= 0) { touch(u, hit_port(u->drag), 0); u->drag = HIT_NONE; }
+    guard(u->dpy);
     if (u->back) cairo_surface_destroy(u->back);
     if (u->surf) cairo_surface_destroy(u->surf);
     if (u->logo) cairo_surface_destroy(u->logo);
     if (!u->dead) XDestroyWindow(u->dpy, u->win);
     unguard(u->dpy); XCloseDisplay(u->dpy); free(u);
+}
+
+/* The LV2 and VST3 variants use identical X11 children and Cairo surfaces. */
+static int x11_create(Ui *u, Window parent, int w, int h) {
+    if (!parent || w < 1 || h < 1) return 0;
+    XSetWindowAttributes at = { .event_mask = ExposureMask | StructureNotifyMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | LeaveWindowMask, .background_pixmap = None };
+    guard(u->dpy);
+    u->win = XCreateWindow(u->dpy, parent, 0, 0, (unsigned)w, (unsigned)h, 0, CopyFromParent, InputOutput, CopyFromParent, CWEventMask | CWBackPixmap, &at);
+    XWindowAttributes wa;
+    if (!XGetWindowAttributes(u->dpy, u->win, &wa)) { unguard(u->dpy); return 0; }
+    set_hints(u, w, h);
+    XStoreName(u->dpy, u->win, "Argitu — Adaptive Spectral EQ");
+    if (u->vst3) {
+        /* XEmbed protocol v0; the mapped flag tells the host to show its child. */
+        const Atom info = XInternAtom(u->dpy, "_XEMBED_INFO", False);
+        const unsigned long values[2] = {0, 1};
+        XChangeProperty(u->dpy, u->win, info, info, 32, PropModeReplace,
+                        (const unsigned char *)values, 2);
+    }
+    u->surf = cairo_xlib_surface_create(u->dpy, u->win, wa.visual, w, h);
+    if (cairo_surface_status(u->surf) != CAIRO_STATUS_SUCCESS) { unguard(u->dpy); return 0; }
+    configure(u, w, h);
+    XMapRaised(u->dpy, u->win); unguard(u->dpy);
+    u->dirty = 1;
+    return u->back && cairo_surface_status(u->back) == CAIRO_STATUS_SUCCESS;
 }
 
 static LV2UI_Handle instantiate(const LV2UI_Descriptor *d, const char *uri, const char *path, LV2UI_Write_Function write, LV2UI_Controller con, LV2UI_Widget *widget, const LV2_Feature *const *feat) {
@@ -593,19 +621,62 @@ static LV2UI_Handle instantiate(const LV2UI_Descriptor *d, const char *uri, cons
     const int scr = DefaultScreen(u->dpy); if (W * z > DisplayWidth(u->dpy, scr) * .9 || H * z > DisplayHeight(u->dpy, scr) * .85) z = 1;
     u->requested_zoom = (int)(100 * z + .5);
     const int w = (int)(W * z), hh = (int)(H * z);
-    XSetWindowAttributes at = { .event_mask = ExposureMask | StructureNotifyMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | LeaveWindowMask, .background_pixmap = None };
-    u->win = XCreateWindow(u->dpy, parent ? parent : DefaultRootWindow(u->dpy), 0, 0, (unsigned)w, (unsigned)hh, 0, CopyFromParent, InputOutput, CopyFromParent, CWEventMask | CWBackPixmap, &at);
-    XWindowAttributes wa; XGetWindowAttributes(u->dpy, u->win, &wa);
-    set_hints(u, w, hh); XStoreName(u->dpy, u->win, "Argitu — Adaptive Spectral EQ");
-    u->surf = cairo_xlib_surface_create(u->dpy, u->win, wa.visual, w, hh); configure(u, w, hh);
+    if (!x11_create(u, parent ? parent : DefaultRootWindow(u->dpy), w, hh)) { cleanup(u); return NULL; }
     if (u->resize && u->resize->ui_resize) u->resize->ui_resize(u->resize->handle, w, hh);
-    XMapRaised(u->dpy, u->win); XFlush(u->dpy); u->dirty = 1; *widget = (LV2UI_Widget)(uintptr_t)u->win; return u;
+    *widget = (LV2UI_Widget)(uintptr_t)u->win; return u;
 }
 
 static const LV2UI_Idle_Interface idle_iface = { idle };
 static const void *extension_data(const char *uri) { return strcmp(uri, LV2_UI__idleInterface) ? NULL : &idle_iface; }
 static const LV2UI_Descriptor descriptor = { ARGITU_UI_URI, instantiate, cleanup, port_event, extension_data };
 LV2_SYMBOL_EXPORT const LV2UI_Descriptor *lv2ui_descriptor(uint32_t i) { return i ? NULL : &descriptor; }
+
+/* Native X11 frontend for the VST3 controller. All calls are on the
+ * host's UI thread, including polling from IRunLoop::registerTimer. */
+void *argitu_ui_open(void *parent, LV2UI_Write_Function write, LV2UI_Controller con,
+    LV2UI_Touch *touch_feature, LV2UI_Resize *resize_feature, int width, int height) {
+    if (!parent || width < 1 || height < 1) return NULL;
+    Ui *u = calloc(1, sizeof *u); if (!u) return NULL;
+    u->dpy = XOpenDisplay(NULL);
+    if (!u->dpy) { free(u); return NULL; }
+    u->vst3 = 1;
+    u->write = write; u->con = con; u->touch = touch_feature; u->resize = resize_feature;
+    for (int p = 0; p < P_COUNT; ++p) { float lo, hi; limits(p, &lo, &hi, &u->v[p]); }
+    copy_slot(u, u->slot, u->v); u->drag = u->hover = u->last_hit = HIT_NONE;
+    if (!x11_create(u, (Window)(uintptr_t)parent, width, height)) { cleanup(u); return NULL; }
+    redraw(u); return u;
+}
+void argitu_ui_close(void *handle) { if (handle) cleanup(handle); }
+void argitu_ui_resize(void *handle, int width, int height) {
+    Ui *u = handle; if (!u || u->dead || width < 1 || height < 1) return;
+    guard(u->dpy); XResizeWindow(u->dpy, u->win, (unsigned)width, (unsigned)height); unguard(u->dpy);
+    configure(u, width, height);
+}
+void argitu_ui_param(void *handle, uint32_t port, float value) {
+    if (handle) port_event(handle, port, sizeof value, 0, &value);
+}
+void argitu_ui_frame(void *handle, const float *frame, uint32_t length) {
+    if (!handle || !frame || length < F_HEADER || !isfinite(frame[F_BANDS])) return;
+    int k = (int)frame[F_BANDS];
+    if (k < 8 || k > KMAX || length < FRAME_FLOATS((unsigned)k)) return;
+    receive_frame(handle, frame, k);
+}
+void argitu_ui_set_poll(void *handle, void (*poll)(void *), void *context) {
+    Ui *u = handle; if (u) { u->poll = poll; u->poll_context = context; }
+}
+void argitu_ui_wheel(void *handle, float distance) {
+    Ui *u = handle; if (!u || u->dead || !distance) return;
+    Window root, child; int rx, ry, x, y; unsigned state;
+    guard(u->dpy);
+    Bool present = XQueryPointer(u->dpy, u->win, &root, &child, &rx, &ry, &x, &y, &state);
+    unguard(u->dpy);
+    if (present && u->sc > 0) press(u, (x-u->ox)/u->sc, (y-u->oy)/u->sc, distance > 0 ? 4 : 5, state);
+}
+void argitu_ui_tick(void *handle) {
+    Ui *u = handle; if (!u || u->dead) return;
+    if (u->poll) u->poll(u->poll_context);
+    idle(u);
+}
 
 #elif defined(_WIN32)
 

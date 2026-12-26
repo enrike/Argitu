@@ -1,0 +1,4 @@
+# Compiled plugin binaries
+Argitu.lv2/*.so
+__pycache__/
+*.pyc

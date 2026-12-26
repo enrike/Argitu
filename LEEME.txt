@@ -1,0 +1,45 @@
+ARGITU SPECTRAL EQ • 0.1 • LV2 estéreo para Linux x86-64
+
+Instalación
+Descomprime el ZIP y abre una terminal en la carpeta del código fuente.
+Compila el plugin en Linux con GCC:
+  sh build.sh
+  mkdir -p ~/.lv2
+  cp -r Argitu.lv2 ~/.lv2/
+Abre Ardour, actualiza el listado de plugins y busca Argitu — Adaptive Spectral EQ.
+Usa los controles genéricos del anfitrión.
+Para repetir la prueba con Lilv y NumPy ejecuta python3 test.py.
+
+Primera escucha
+Deja margen de nivel antes del efecto. Prueba Lift 20 y Dampen 25 en
+una mezcla estéreo. Activa Delta para oír la diferencia y desactívalo
+para volver a la mezcla. Ajusta Output para comparar al mismo volumen.
+Mix a cero entrega la señal seca con el mismo retardo y la ganancia de salida.
+Para escucharla, desactiva Delta. No hay limitador ni ajuste automático de nivel.
+
+Controles
+Lift levanta componentes débiles respecto a su entorno. Una puerta suave
+reduce el realce de zonas casi vacías. Dampen atenúa componentes dominantes.
+Balance positivo favorece Lift y negativo favorece Dampen. Spectral Tilt inclina
+esa decisión hacia agudos o graves. Ambos dependen de Lift y Dampen.
+Bass Contour aplica un contorno tonal independiente. En positivo refuerza el grave
+y reduce algo los medios. Su escala en dB es orientativa.
+Lower y Upper acotan la zona de actuación con transiciones suaves.
+Si se cruzan se anula la corrección. Delta entrega (procesada − seca) × Mix
+antes del ajuste Output. El control de salida afecta también al modo Delta.
+
+Diseño y límites
+Implementación independiente de ecualización espectral adaptativa. El prototipo
+inicial tomó como referencia los controles de Gullfoss.
+https://www.soundtheory.com/static/Gullfoss%20Operation%20Manual.pdf
+No contiene código ni gráficos de Soundtheory. Sin sidechain ni analizador visual.
+FFT de 2048 muestras cada 512, ventana sinusoidal, reconstrucción por solapamiento.
+Compara dos medias espectrales locales de distinta anchura a partir de la energía
+conjunta de los canales. Suaviza la corrección en el tiempo y aplica idéntica
+ganancia en ambos canales. Puede suavizar transitorios o destacar ruido.
+Latencia declarada de 2048 muestras (42,7 ms a 48 kHz). Pensado para mezcla.
+No se ha comparado con salidas reales de la DLL ni validado dentro de Ardour.
+
+Licencia
+Copyright (C) 2026 Enrique Hurtado. Software libre bajo GPL-3.0-only.
+Consulta el archivo LICENSE para los términos completos.

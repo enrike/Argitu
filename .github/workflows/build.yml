@@ -1,8 +1,15 @@
 name: Build and test Argitu
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional version tag to publish (for example v0.2.0)'
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -54,3 +61,74 @@ jobs:
           name: Argitu-VST3-Windows-x64
           path: dist/
           if-no-files-found: error
+  release:
+    name: Publish public release
+    needs: [lv2-linux, vst3-windows]
+    if: >-
+      ${{ startsWith(github.ref, 'refs/tags/v') ||
+          (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Argitu v0.1.0') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Argitu-LV2-Linux-x64
+          path: packages/linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: Argitu-VST3-Windows-x64
+          path: packages/windows
+      - name: Package release ZIP files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f packages/linux/Argitu.lv2/argitu.so
+          test -f packages/windows/Argitu.vst3/Contents/x86_64-win/Argitu.vst3
+          chmod +x packages/linux/Argitu.lv2/argitu.so
+          mkdir -p release
+          (cd packages/linux && zip -qr ../../release/Argitu-LV2-Linux-x64.zip .)
+          (cd packages/windows && zip -qr ../../release/Argitu-VST3-Windows-x64.zip .)
+          unzip -tq release/Argitu-LV2-Linux-x64.zip
+          unzip -tq release/Argitu-VST3-Windows-x64.zip
+      - name: Publish validated binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+            tag_options=(--verify-tag)
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            tag="$REQUESTED_TAG"
+            tag_options=(--target "$GITHUB_SHA")
+          else
+            # One-time bootstrap for the initial release.
+            tag=v0.1.0
+            tag_options=(--target "$GITHUB_SHA")
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version tag: $tag"; exit 1; }
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; refusing to overwrite it."
+            exit 1
+          fi
+          cat > release-notes.md <<EOF
+          Argitu — Adaptive Spectral EQ $tag
+
+          - Linux x64 LV2: extract and copy the Argitu.lv2 bundle into ~/.lv2.
+          - Windows x64 VST3: extract and copy the entire Argitu.vst3 bundle into a VST3 folder scanned by your DAW.
+          - Shared DSP, generic host interface, 2048-sample latency.
+
+          The Linux tests and Steinberg VST3 SDK validator passed during this build.
+          Compatibility with individual DAWs still requires host testing.
+
+          GPL-3.0-only. Corresponding Argitu source is available in this release's source archives and at https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA.
+          VST3 SDK dependency (MIT): https://github.com/steinbergmedia/vst3sdk/tree/v3.8.0_build_66.
+          EOF
+          gh release create "$tag" release/*.zip \
+            --repo "$GITHUB_REPOSITORY" "${tag_options[@]}" \
+            --title "Argitu $tag" --notes-file release-notes.md --draft
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

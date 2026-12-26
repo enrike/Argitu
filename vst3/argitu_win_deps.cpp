@@ -20,12 +20,16 @@ FARPROC WINAPI loadBundleDependency(unsigned notification, PDelayLoadInfo info) 
         return nullptr;
 
     wchar_t path[32768];
-    const DWORD length = GetModuleFileNameW(plugin, path, static_cast<DWORD>(_countof(path)));
-    if (!length || length >= _countof(path))
+    constexpr size_t capacity = sizeof(path) / sizeof(path[0]);
+    constexpr wchar_t name[] = L"cairo-2.dll";
+    constexpr size_t nameLength = sizeof(name) / sizeof(name[0]);
+    const DWORD length = GetModuleFileNameW(plugin, path, static_cast<DWORD>(capacity));
+    if (!length || length >= capacity)
         return nullptr;
     wchar_t* leaf = std::wcsrchr(path, L'\\');
-    if (!leaf || wcscpy_s(leaf + 1, _countof(path) - (leaf + 1 - path), L"cairo-2.dll"))
+    if (!leaf || static_cast<size_t>(leaf + 1 - path) + nameLength > capacity)
         return nullptr;
+    std::wmemcpy(leaf + 1, name, nameLength);
 
     // Include the DLL's own directory when resolving its imports, without
     // changing the DAW's process-wide DLL search order or PATH.

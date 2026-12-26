@@ -41,14 +41,29 @@ jobs:
           if-no-files-found: error
   vst3-windows:
     runs-on: windows-2022
+    env:
+      VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}/argitu-vcpkg-cache,readwrite
     steps:
       - uses: actions/checkout@v4
       - name: Fetch pinned VST3 SDK
         run: git clone --depth 1 --branch v3.8.0_build_66 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git sdk
+      - name: Restore dependency cache
+        id: cache-vcpkg
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/argitu-vcpkg-cache
+          key: argitu-vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
       - name: Configure
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force "${{ runner.temp }}/argitu-vcpkg-cache" | Out-Null
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVST3_SDK_ROOT="${{ github.workspace }}/sdk" -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+      - name: Save dependency cache
+        if: steps.cache-vcpkg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/argitu-vcpkg-cache
+          key: argitu-vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
       - name: Build VST3
         run: cmake --build build --config Release --target Argitu --parallel
       - name: Validate VST3 and package

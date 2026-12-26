@@ -1,0 +1,72 @@
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+@prefix pp:   <http://lv2plug.in/ns/ext/port-props#> .
+@prefix pset: <http://lv2plug.in/ns/ext/presets#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rsz:  <http://lv2plug.in/ns/ext/resize-port#> .
+@prefix ui:   <http://lv2plug.in/ns/extensions/ui#> .
+@prefix unit: <http://lv2plug.in/ns/extensions/units#> .
+@prefix urid: <http://lv2plug.in/ns/ext/urid#> .
+
+<urn:argitu:spectral-eq:2#preset1>
+  a pset:Preset ;
+  lv2:appliesTo <urn:argitu:spectral-eq:2> ;
+  rdfs:label "Transparent Master" ;
+  lv2:port [ lv2:symbol "recover" ; pset:value 10.0 ] , [ lv2:symbol "tame" ; pset:value 30.0 ] , [ lv2:symbol "bias" ; pset:value 0.0 ] , [ lv2:symbol "brighten" ; pset:value 0.0 ] , [ lv2:symbol "boost" ; pset:value 0.0 ] , [ lv2:symbol "low" ; pset:value 20.0 ] , [ lv2:symbol "high" ; pset:value 20000.0 ] , [ lv2:symbol "mix" ; pset:value 100.0 ] , [ lv2:symbol "detail" ; pset:value 40.0 ] , [ lv2:symbol "speed" ; pset:value 35.0 ] , [ lv2:symbol "link" ; pset:value 100.0 ] , [ lv2:symbol "ms" ; pset:value 0.0 ] , [ lv2:symbol "sub" ; pset:value 0.0 ] , [ lv2:symbol "mud" ; pset:value 0.0 ] , [ lv2:symbol "box" ; pset:value 0.0 ] , [ lv2:symbol "harsh" ; pset:value 0.0 ] , [ lv2:symbol "sizzle" ; pset:value 0.0 ] .
+
+<urn:argitu:spectral-eq:2#preset2>
+  a pset:Preset ;
+  lv2:appliesTo <urn:argitu:spectral-eq:2> ;
+  rdfs:label "Master Cleanup" ;
+  lv2:port [ lv2:symbol "recover" ; pset:value 25.0 ] , [ lv2:symbol "tame" ; pset:value 50.0 ] , [ lv2:symbol "bias" ; pset:value 0.0 ] , [ lv2:symbol "brighten" ; pset:value 0.0 ] , [ lv2:symbol "boost" ; pset:value 0.0 ] , [ lv2:symbol "low" ; pset:value 20.0 ] , [ lv2:symbol "high" ; pset:value 20000.0 ] , [ lv2:symbol "mix" ; pset:value 100.0 ] , [ lv2:symbol "detail" ; pset:value 50.0 ] , [ lv2:symbol "speed" ; pset:value 50.0 ] , [ lv2:symbol "link" ; pset:value 100.0 ] , [ lv2:symbol "ms" ; pset:value 0.0 ] , [ lv2:symbol "sub" ; pset:value 0.0 ] , [ lv2:symbol "mud" ; pset:value 0.0 ] , [ lv2:symbol "box" ; pset:value 0.0 ] , [ lv2:symbol "harsh" ; pset:value 0.0 ] , [ lv2:symbol "sizzle" ; pset:value 0.0 ] .
+
+<urn:argitu:spectral-eq:2#preset3>
+  a pset:Preset ;
+  lv2:appliesTo <urn:argitu:spectral-eq:2> ;
+  rdfs:label "Deep Clean" ;
+  lv2:port [ lv2:symbol "recover" ; pset:value 30.0 ] , [ lv2:symbol "tame" ; pset:value 85.0 ] , [ lv2:symbol "bias" ; pset:value 0.0 ] , [ lv2:symbol "brighten" ; pset:value 0.0 ] , [ lv2:symbol "boost" ; pset:value 0.0 ] , [ lv2:symbol "low" ; pset:value 20.0 ] , [ lv2:symbol "high" ; pset:value 20000.0 ] , [ lv2:symbol "mix" ; pset:value 100.0 ] , [ lv2:symbol "detail" ; pset:value 65.0 ] , [ lv2:symbol "speed" ; pset:value 50.0 ] , [ lv2:symbol "link" ; pset:value 100.0 ] , [ lv2:symbol "ms" ; pset:value 0.0 ] , [ lv2:symbol "sub" ; pset:value 0.0 ] , [ lv2:symbol "mud" ; pset:value 0.0 ] , [ lv2:symbol "box" ; pset:value 0.0 ] , [ lv2:symbol "harsh" ; pset:value 0.0 ] , [ lv2:symbol "sizzle" ; pset:value 0.0 ] .
+
+<urn:argitu:spectral-eq:2#preset4>
+  a pset:Preset ;
+  lv2:appliesTo <urn:argitu:spectral-eq:2> ;
+  rdfs:label "Remove Mud" ;
+  lv2:port [ lv2:symbol "recover" ; pset:value 20.0 ] , [ lv2:symbol "tame" ; pset:value 60.0 ] , [ lv2:symbol "bias" ; pset:value 0.0 ] , [ lv2:symbol "brighten" ; pset:value 0.0 ] , [ lv2:symbol "boost" ; pset:value 0.0 ] , [ lv2:symbol "low" ; pset:value 20.0 ] , [ lv2:symbol "high" ; pset:value 20000.0 ] , [ lv2:symbol "mix" ; pset:value 100.0 ] , [ lv2:symbol "detail" ; pset:value 50.0 ] , [ lv2:symbol "speed" ; pset:value 50.0 ] , [ lv2:symbol "link" ; pset:value 100.0 ] , [ lv2:symbol "ms" ; pset:value 0.0 ] , [ lv2:symbol "sub" ; pset:value -40.0 ] , [ lv2:symbol "mud" ; pset:value 80.0 ] , [ lv2:symbol "box" ; pset:value 20.0 ] , [ lv2:symbol "harsh" ; pset:value -40.0 ] , [ lv2:symbol "sizzle" ; pset:value -40.0 ] .
+
+<urn:argitu:spectral-eq:2#preset5>
+  a pset:Preset ;
+  lv2:appliesTo <urn:argitu:spectral-eq:2> ;
+  rdfs:label "Dampen Harshness" ;
+  lv2:port [ lv2:symbol "recover" ; pset:value 10.0 ] , [ lv2:symbol "tame" ; pset:value 60.0 ] , [ lv2:symbol "bias" ; pset:value 0.0 ] , [ lv2:symbol "brighten" ; pset:value 0.0 ] , [ lv2:symbol "boost" ; pset:value 0.0 ] , [ lv2:symbol "low" ; pset:value 20.0 ] , [ lv2:symbol "high" ; pset:value 20000.0 ] , [ lv2:symbol "mix" ; pset:value 100.0 ] , [ lv2:symbol "detail" ; pset:value 50.0 ] , [ lv2:symbol "speed" ; pset:value 65.0 ] , [ lv2:symbol "link" ; pset:value 100.0 ] , [ lv2:symbol "ms" ; pset:value 0.0 ] , [ lv2:symbol "sub" ; pset:value -60.0 ] , [ lv2:symbol "mud" ; pset:value -30.0 ] , [ lv2:symbol "box" ; pset:value 0.0 ] , [ lv2:symbol "harsh" ; pset:value 80.0 ] , [ lv2:symbol "sizzle" ; pset:value 30.0 ] .
+
+<urn:argitu:spectral-eq:2#preset6>
+  a pset:Preset ;
+  lv2:appliesTo <urn:argitu:spectral-eq:2> ;
+  rdfs:label "Sibilance and Cymbals" ;
+  lv2:port [ lv2:symbol "recover" ; pset:value 0.0 ] , [ lv2:symbol "tame" ; pset:value 60.0 ] , [ lv2:symbol "bias" ; pset:value 0.0 ] , [ lv2:symbol "brighten" ; pset:value 0.0 ] , [ lv2:symbol "boost" ; pset:value 0.0 ] , [ lv2:symbol "low" ; pset:value 20.0 ] , [ lv2:symbol "high" ; pset:value 20000.0 ] , [ lv2:symbol "mix" ; pset:value 100.0 ] , [ lv2:symbol "detail" ; pset:value 50.0 ] , [ lv2:symbol "speed" ; pset:value 85.0 ] , [ lv2:symbol "link" ; pset:value 100.0 ] , [ lv2:symbol "ms" ; pset:value 0.0 ] , [ lv2:symbol "sub" ; pset:value -100.0 ] , [ lv2:symbol "mud" ; pset:value -100.0 ] , [ lv2:symbol "box" ; pset:value -60.0 ] , [ lv2:symbol "harsh" ; pset:value 0.0 ] , [ lv2:symbol "sizzle" ; pset:value 100.0 ] .
+
+<urn:argitu:spectral-eq:2#preset7>
+  a pset:Preset ;
+  lv2:appliesTo <urn:argitu:spectral-eq:2> ;
+  rdfs:label "Dark Mix" ;
+  lv2:port [ lv2:symbol "recover" ; pset:value 50.0 ] , [ lv2:symbol "tame" ; pset:value 45.0 ] , [ lv2:symbol "bias" ; pset:value 0.0 ] , [ lv2:symbol "brighten" ; pset:value 40.0 ] , [ lv2:symbol "boost" ; pset:value 0.0 ] , [ lv2:symbol "low" ; pset:value 20.0 ] , [ lv2:symbol "high" ; pset:value 20000.0 ] , [ lv2:symbol "mix" ; pset:value 100.0 ] , [ lv2:symbol "detail" ; pset:value 50.0 ] , [ lv2:symbol "speed" ; pset:value 50.0 ] , [ lv2:symbol "link" ; pset:value 100.0 ] , [ lv2:symbol "ms" ; pset:value 0.0 ] , [ lv2:symbol "sub" ; pset:value 0.0 ] , [ lv2:symbol "mud" ; pset:value 0.0 ] , [ lv2:symbol "box" ; pset:value 0.0 ] , [ lv2:symbol "harsh" ; pset:value 0.0 ] , [ lv2:symbol "sizzle" ; pset:value 0.0 ] .
+
+<urn:argitu:spectral-eq:2#preset8>
+  a pset:Preset ;
+  lv2:appliesTo <urn:argitu:spectral-eq:2> ;
+  rdfs:label "Harsh Bright Mix" ;
+  lv2:port [ lv2:symbol "recover" ; pset:value 25.0 ] , [ lv2:symbol "tame" ; pset:value 55.0 ] , [ lv2:symbol "bias" ; pset:value 0.0 ] , [ lv2:symbol "brighten" ; pset:value -35.0 ] , [ lv2:symbol "boost" ; pset:value 0.0 ] , [ lv2:symbol "low" ; pset:value 20.0 ] , [ lv2:symbol "high" ; pset:value 20000.0 ] , [ lv2:symbol "mix" ; pset:value 100.0 ] , [ lv2:symbol "detail" ; pset:value 50.0 ] , [ lv2:symbol "speed" ; pset:value 50.0 ] , [ lv2:symbol "link" ; pset:value 100.0 ] , [ lv2:symbol "ms" ; pset:value 0.0 ] , [ lv2:symbol "sub" ; pset:value 0.0 ] , [ lv2:symbol "mud" ; pset:value 0.0 ] , [ lv2:symbol "box" ; pset:value 0.0 ] , [ lv2:symbol "harsh" ; pset:value 40.0 ] , [ lv2:symbol "sizzle" ; pset:value 0.0 ] .
+
+<urn:argitu:spectral-eq:2#preset9>
+  a pset:Preset ;
+  lv2:appliesTo <urn:argitu:spectral-eq:2> ;
+  rdfs:label "Surgical Resonances" ;
+  lv2:port [ lv2:symbol "recover" ; pset:value 0.0 ] , [ lv2:symbol "tame" ; pset:value 80.0 ] , [ lv2:symbol "bias" ; pset:value 0.0 ] , [ lv2:symbol "brighten" ; pset:value 0.0 ] , [ lv2:symbol "boost" ; pset:value 0.0 ] , [ lv2:symbol "low" ; pset:value 20.0 ] , [ lv2:symbol "high" ; pset:value 20000.0 ] , [ lv2:symbol "mix" ; pset:value 100.0 ] , [ lv2:symbol "detail" ; pset:value 100.0 ] , [ lv2:symbol "speed" ; pset:value 30.0 ] , [ lv2:symbol "link" ; pset:value 100.0 ] , [ lv2:symbol "ms" ; pset:value 0.0 ] , [ lv2:symbol "sub" ; pset:value 0.0 ] , [ lv2:symbol "mud" ; pset:value 0.0 ] , [ lv2:symbol "box" ; pset:value 0.0 ] , [ lv2:symbol "harsh" ; pset:value 0.0 ] , [ lv2:symbol "sizzle" ; pset:value 0.0 ] .
+
+<urn:argitu:spectral-eq:2#preset10>
+  a pset:Preset ;
+  lv2:appliesTo <urn:argitu:spectral-eq:2> ;
+  rdfs:label "Mid and Side" ;
+  lv2:port [ lv2:symbol "recover" ; pset:value 25.0 ] , [ lv2:symbol "tame" ; pset:value 50.0 ] , [ lv2:symbol "bias" ; pset:value 0.0 ] , [ lv2:symbol "brighten" ; pset:value 0.0 ] , [ lv2:symbol "boost" ; pset:value 0.0 ] , [ lv2:symbol "low" ; pset:value 20.0 ] , [ lv2:symbol "high" ; pset:value 20000.0 ] , [ lv2:symbol "mix" ; pset:value 100.0 ] , [ lv2:symbol "detail" ; pset:value 50.0 ] , [ lv2:symbol "speed" ; pset:value 50.0 ] , [ lv2:symbol "link" ; pset:value 30.0 ] , [ lv2:symbol "ms" ; pset:value 1.0 ] , [ lv2:symbol "sub" ; pset:value 0.0 ] , [ lv2:symbol "mud" ; pset:value 0.0 ] , [ lv2:symbol "box" ; pset:value 0.0 ] , [ lv2:symbol "harsh" ; pset:value 0.0 ] , [ lv2:symbol "sizzle" ; pset:value 0.0 ] .
+

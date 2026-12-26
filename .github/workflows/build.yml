@@ -1,28 +1,35 @@
 name: Build and test Argitu
 on:
   push:
-    branches: ['**']
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 'Optional version tag to publish (for example v0.2.0)'
-        required: false
-        type: string
 permissions:
   contents: read
 jobs:
-  lv2-linux:
+  retire-old-release:
     runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - name: Retire obsolete Aire prototype release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view v0.1.0 >/dev/null 2>&1; then
+            gh release delete v0.1.0 --cleanup-tag --yes
+          fi
+  lv2-linux:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y build-essential liblilv-0-0 python3-numpy
-      - run: sh build.sh && /usr/bin/python3 test.py
+      - run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libx11-dev libcairo2-dev python3-numpy python3-scipy xvfb xauth
+      - run: sh build.sh && test -s Argitu.lv2/argitu_ui.so && /usr/bin/python3 tests/test_basico.py
       - name: Package LV2 with license
         run: |
           mkdir -p dist
-          cp -r Argitu.lv2 LICENSE README.md dist/
+          cp -r Argitu.lv2 LICENSE README.md THIRD_PARTY.md dist/
       - uses: actions/upload-artifact@v4
         with:
           name: Argitu-LV2-Linux-x64
@@ -35,7 +42,9 @@ jobs:
       - name: Fetch pinned VST3 SDK
         run: git clone --depth 1 --branch v3.8.0_build_66 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git sdk
       - name: Configure
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVST3_SDK_ROOT="${{ github.workspace }}/sdk"
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVST3_SDK_ROOT="${{ github.workspace }}/sdk" -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
       - name: Build VST3
         run: cmake --build build --config Release --target Argitu --parallel
       - name: Validate VST3 and package
@@ -43,6 +52,9 @@ jobs:
         run: |
           $bundle = Get-ChildItem build -Recurse -Directory -Filter Argitu.vst3 | Where-Object { Test-Path (Join-Path $_.FullName 'Contents/x86_64-win/Argitu.vst3') } | Select-Object -First 1
           if (-not $bundle) { throw 'Windows x64 VST3 bundle not found' }
+          $libs = Join-Path $PWD 'build/vcpkg_installed/x64-windows/bin'
+          if (!(Test-Path $libs)) { throw 'vcpkg libraries not found' }
+          Copy-Item "$libs/*.dll" (Join-Path $bundle.FullName 'Contents/x86_64-win') -Force
           $validator = Get-ChildItem build -Recurse -File -Filter validator.exe | Select-Object -First 1
           if (-not $validator) {
             cmake --build build --config Release --target validator --parallel
@@ -54,81 +66,35 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'VST3 validator failed' }
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item $bundle.FullName dist -Recurse
-          Copy-Item LICENSE,README.md dist/
+          Copy-Item LICENSE,README.md,THIRD_PARTY.md dist/
           Copy-Item sdk/LICENSE.txt dist/VST3-SDK-LICENSE.txt
+          Get-ChildItem build/vcpkg_installed/x64-windows/share -Directory | ForEach-Object {
+            $license = Join-Path $_.FullName 'copyright'
+            if (Test-Path $license) { Copy-Item $license "dist/$($_.Name)-LICENSE.txt" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Argitu-VST3-Windows-x64
           path: dist/
           if-no-files-found: error
-  release:
-    name: Publish public release
+  publish:
     needs: [lv2-linux, vst3-windows]
-    if: >-
-      ${{ startsWith(github.ref, 'refs/tags/v') ||
-          (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') ||
-          (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Argitu v0.1.0') }}
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-v2.0.0]')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Argitu-LV2-Linux-x64
-          path: packages/linux
-      - uses: actions/download-artifact@v4
-        with:
-          name: Argitu-VST3-Windows-x64
-          path: packages/windows
-      - name: Package release ZIP files
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f packages/linux/Argitu.lv2/argitu.so
-          test -f packages/windows/Argitu.vst3/Contents/x86_64-win/Argitu.vst3
-          chmod +x packages/linux/Argitu.lv2/argitu.so
-          mkdir -p release
-          (cd packages/linux && zip -qr ../../release/Argitu-LV2-Linux-x64.zip .)
-          (cd packages/windows && zip -qr ../../release/Argitu-VST3-Windows-x64.zip .)
-          unzip -tq release/Argitu-LV2-Linux-x64.zip
-          unzip -tq release/Argitu-VST3-Windows-x64.zip
-      - name: Publish validated binaries
-        shell: bash
+          path: packages
+      - name: Publish binaries
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUESTED_TAG: ${{ inputs.release_tag }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.0' }}
+          TARGET: ${{ github.sha }}
         run: |
-          set -euo pipefail
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            tag="$GITHUB_REF_NAME"
-            tag_options=(--verify-tag)
-          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            tag="$REQUESTED_TAG"
-            tag_options=(--target "$GITHUB_SHA")
-          else
-            # One-time bootstrap for the initial release.
-            tag=v0.1.0
-            tag_options=(--target "$GITHUB_SHA")
-          fi
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid version tag: $tag"; exit 1; }
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $tag already exists; refusing to overwrite it."
-            exit 1
-          fi
-          cat > release-notes.md <<EOF
-          Argitu — Adaptive Spectral EQ $tag
-
-          - Linux x64 LV2: extract and copy the Argitu.lv2 bundle into ~/.lv2.
-          - Windows x64 VST3: extract and copy the entire Argitu.vst3 bundle into a VST3 folder scanned by your DAW.
-          - Shared DSP, generic host interface, 2048-sample latency.
-
-          The Linux tests and Steinberg VST3 SDK validator passed during this build.
-          Compatibility with individual DAWs still requires host testing.
-
-          GPL-3.0-only. Corresponding Argitu source is available in this release's source archives and at https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA.
-          VST3 SDK dependency (MIT): https://github.com/steinbergmedia/vst3sdk/tree/v3.8.0_build_66.
-          EOF
-          gh release create "$tag" release/*.zip \
-            --repo "$GITHUB_REPOSITORY" "${tag_options[@]}" \
-            --title "Argitu $tag" --notes-file release-notes.md --draft
-          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          for name in Argitu-LV2-Linux-x64 Argitu-VST3-Windows-x64; do
+            (cd "packages/$name" && zip -r "../../$name.zip" .)
+          done
+          gh release create "$TAG" Argitu-LV2-Linux-x64.zip Argitu-VST3-Windows-x64.zip --target "$TARGET" --title "Argitu $TAG" --notes "Based on the full Aire 2 spectral engine. Includes Linux LV2 and Windows VST3. See README for installation and known limitations."

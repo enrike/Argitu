@@ -1,0 +1,280 @@
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix doap: <http://usefulinc.com/ns/doap#> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+@prefix pp:   <http://lv2plug.in/ns/ext/port-props#> .
+@prefix pset: <http://lv2plug.in/ns/ext/presets#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rsz:  <http://lv2plug.in/ns/ext/resize-port#> .
+@prefix ui:   <http://lv2plug.in/ns/extensions/ui#> .
+@prefix unit: <http://lv2plug.in/ns/extensions/units#> .
+@prefix urid: <http://lv2plug.in/ns/ext/urid#> .
+
+<urn:argitu:spectral-eq:2>
+  a lv2:Plugin , lv2:EQPlugin , doap:Project ;
+  doap:name "Argitu — Adaptive Spectral EQ" ;
+  doap:maintainer [ foaf:name "Enrique Hurtado" ] ;
+  lv2:minorVersion 2 ;
+  lv2:microVersion 0 ;
+  rdfs:comment "Adaptive spectral EQ that cleans resonances, mud, harshness and sibilance in mixing and mastering." ;
+  lv2:optionalFeature lv2:hardRTCapable , urid:map ;
+  ui:ui <urn:argitu:spectral-eq:2#ui> ;
+  lv2:port [
+    a lv2:AudioPort , lv2:InputPort ;
+    lv2:index 0 ;
+    lv2:symbol "in_L" ;
+    lv2:name "In L"
+  ] , [
+    a lv2:AudioPort , lv2:InputPort ;
+    lv2:index 1 ;
+    lv2:symbol "in_R" ;
+    lv2:name "In R"
+  ] , [
+    a lv2:AudioPort , lv2:OutputPort ;
+    lv2:index 2 ;
+    lv2:symbol "out_L" ;
+    lv2:name "Out L"
+  ] , [
+    a lv2:AudioPort , lv2:OutputPort ;
+    lv2:index 3 ;
+    lv2:symbol "out_R" ;
+    lv2:name "Out R"
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 4 ;
+    lv2:symbol "recover" ;
+    lv2:name "Lift" ;
+    lv2:default 20.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "Lifts areas that sit below their surroundings." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 5 ;
+    lv2:symbol "tame" ;
+    lv2:name "Dampen" ;
+    lv2:default 45.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "Reduces resonances and areas that stick out." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 6 ;
+    lv2:symbol "bias" ;
+    lv2:name "Balance" ;
+    lv2:default 0.0 ;
+    lv2:minimum -100.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "Shifts the balance towards Dampen (-) or Lift (+)." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 7 ;
+    lv2:symbol "brighten" ;
+    lv2:name "Spectral Tilt" ;
+    lv2:default 0.0 ;
+    lv2:minimum -100.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "Leans the correction towards lows (-) or highs (+)." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 8 ;
+    lv2:symbol "boost" ;
+    lv2:name "Bass Contour" ;
+    lv2:default 0.0 ;
+    lv2:minimum -6.0 ;
+    lv2:maximum 6.0 ;
+    rdfs:comment "Fixed tonal contour: low boost with a slight mid dip." ;
+    unit:unit unit:db
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 9 ;
+    lv2:symbol "low" ;
+    lv2:name "Lower limit" ;
+    lv2:default 20.0 ;
+    lv2:minimum 20.0 ;
+    lv2:maximum 20000.0 ;
+    rdfs:comment "No correction below this frequency." ;
+    unit:unit unit:hz ;
+    lv2:portProperty pp:logarithmic
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 10 ;
+    lv2:symbol "high" ;
+    lv2:name "Upper limit" ;
+    lv2:default 20000.0 ;
+    lv2:minimum 20.0 ;
+    lv2:maximum 20000.0 ;
+    rdfs:comment "No correction above this frequency." ;
+    unit:unit unit:hz ;
+    lv2:portProperty pp:logarithmic
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 11 ;
+    lv2:symbol "mix" ;
+    lv2:name "Mix" ;
+    lv2:default 100.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "Scales the whole curve, without comb filtering." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 12 ;
+    lv2:symbol "gain" ;
+    lv2:name "Output" ;
+    lv2:default 0.0 ;
+    lv2:minimum -24.0 ;
+    lv2:maximum 12.0 ;
+    rdfs:comment "Output level." ;
+    unit:unit unit:db
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 13 ;
+    lv2:symbol "delta" ;
+    lv2:name "Delta" ;
+    lv2:default 0.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 1.0 ;
+    rdfs:comment "Hear only the difference: what is removed and added." ;
+    lv2:portProperty lv2:toggled
+  ] , [
+    a lv2:ControlPort , lv2:OutputPort ;
+    lv2:index 14 ;
+    lv2:symbol "latency" ;
+    lv2:name "Latency" ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 65536.0 ;
+    lv2:designation lv2:latency ;
+    lv2:portProperty lv2:reportsLatency , lv2:integer , pp:notOnGUI ;
+    unit:unit unit:frame
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 15 ;
+    lv2:symbol "enabled" ;
+    lv2:name "Enabled" ;
+    lv2:default 1.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 1.0 ;
+    rdfs:comment "Smooth, delay-compensated bypass." ;
+    lv2:portProperty lv2:toggled ;
+    lv2:designation lv2:enabled
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 16 ;
+    lv2:symbol "detail" ;
+    lv2:name "Detail" ;
+    lv2:default 50.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "From broad (0) to surgical (100) corrections." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 17 ;
+    lv2:symbol "speed" ;
+    lv2:name "Speed" ;
+    lv2:default 50.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "From almost static (0) to very reactive (100)." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 18 ;
+    lv2:symbol "link" ;
+    lv2:name "Stereo link" ;
+    lv2:default 100.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "100: same curve on both channels. 0: independent channels." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 19 ;
+    lv2:symbol "ms" ;
+    lv2:name "Mid/Side" ;
+    lv2:default 0.0 ;
+    lv2:minimum 0.0 ;
+    lv2:maximum 1.0 ;
+    rdfs:comment "Processes mid and side. Audible with Stereo link below 100." ;
+    lv2:portProperty lv2:toggled
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 20 ;
+    lv2:symbol "sub" ;
+    lv2:name "Zone Sub" ;
+    lv2:default 0.0 ;
+    lv2:minimum -100.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "Dampen sensitivity around 60 Hz." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 21 ;
+    lv2:symbol "mud" ;
+    lv2:name "Zone Mud" ;
+    lv2:default 0.0 ;
+    lv2:minimum -100.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "Dampen sensitivity around 250 Hz." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 22 ;
+    lv2:symbol "box" ;
+    lv2:name "Zone Box" ;
+    lv2:default 0.0 ;
+    lv2:minimum -100.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "Dampen sensitivity around 900 Hz." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 23 ;
+    lv2:symbol "harsh" ;
+    lv2:name "Zone Harsh" ;
+    lv2:default 0.0 ;
+    lv2:minimum -100.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "Dampen sensitivity around 3.2 kHz." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:InputPort ;
+    lv2:index 24 ;
+    lv2:symbol "sizzle" ;
+    lv2:name "Zone Sizzle" ;
+    lv2:default 0.0 ;
+    lv2:minimum -100.0 ;
+    lv2:maximum 100.0 ;
+    rdfs:comment "Dampen sensitivity around 8.5 kHz." ;
+    unit:unit unit:pc
+  ] , [
+    a lv2:ControlPort , lv2:OutputPort ;
+    lv2:index 25 ;
+    lv2:symbol "loudness" ;
+    lv2:name "Loudness change" ;
+    lv2:minimum -24.0 ;
+    lv2:maximum 24.0 ;
+    rdfs:comment "Loudness change (LU) before Output. Set Output to the opposite value to compare at equal volume." ;
+    unit:unit unit:db
+  ] , [
+    a atom:AtomPort , lv2:OutputPort ;
+    lv2:index 26 ;
+    lv2:symbol "notify" ;
+    lv2:name "UI notify" ;
+    atom:bufferType atom:Sequence ;
+    atom:supports atom:Vector ;
+    rsz:minimumSize 16384 ;
+    lv2:portProperty lv2:connectionOptional
+  ] .
+
+<urn:argitu:spectral-eq:2#ui>
+  a ui:X11UI ;
+  lv2:requiredFeature ui:idleInterface , ui:parent , urid:map ;
+  lv2:optionalFeature ui:resize , ui:touch ;
+  lv2:extensionData ui:idleInterface ;
+  ui:portNotification [ ui:plugin <urn:argitu:spectral-eq:2> ; lv2:symbol "notify" ; ui:protocol atom:eventTransfer ; ui:notifyType atom:Vector ] .

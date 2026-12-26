@@ -1,7 +1,6 @@
-# Compiled plugin binaries
-Argitu.lv2/*.so
-__pycache__/
-*.pyc
 /build/
 /sdk/
 /dist/
+Argitu.lv2/*.so
+__pycache__/
+*.pyc

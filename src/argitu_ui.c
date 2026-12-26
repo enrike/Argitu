@@ -27,32 +27,41 @@
 #include "lv2/ui/ui.h"
 #include "lv2/urid/urid.h"
 #include "argitu.h"
+#include "ixi_logo.h"
 
 #define W 960
 #define H 560
-#define GX 14.0           /* grafica */
-#define GY 48.0
-#define GW 886.0
-#define GH 292.0
-#define ZY 344.0          /* zonas */
-#define ZH 28.0
-#define KY 440.0          /* centro de los mandos */
+#define GX 36.0
+#define GY 111.0
+#define GW 845.0
+#define GH 235.0
+#define ZY 370.0
+#define ZH 32.0
+#define CHART_X 24.0
+#define CHART_Y 82.0
+#define CHART_W 912.0
+#define CHART_H 270.0
+#define CONTROL_W 140.0
+#define MATCH_X 824.0
+#define MATCH_Y 481.0
+#define MATCH_W 112.0
+#define MATCH_H 32.0
 #define GAIN_SPAN 12.0    /* +-dB en la grafica */
 #define SPEC_TOP -22.0
 #define SPEC_LOW -100.0
 
-typedef struct { int port; const char *name, *help; float min, max, def; int unit; double x, r; } Ctl;   /* unit: 0 %, 1 dB, 2 Hz, 3 interruptor */
+typedef struct { int port; const char *name, *help; float min, max, def; int unit; double x, y; } Ctl;   /* unit: 0 %, 1 dB, 2 Hz, 3 interruptor */
 static const Ctl ctl[] = {
-    { P_TAME,     "DAMPEN",     "Reduces resonances and areas that stick out. The main cleaning control.", 0, 100, 45, 0, 66, 34 },
-    { P_RECOVER,  "LIFT",  "Lifts areas that sit below their surroundings, while leaving very quiet content alone.", 0, 100, 20, 0, 160, 34 },
-    { P_DETAIL,   "DETAIL",   "Width of the corrections: 0 = broad and tonal, 100 = surgical.", 0, 100, 50, 0, 262, 23 },
-    { P_SPEED,    "SPEED",    "Reaction: 0 = almost a static EQ that learns, 100 = chases sibilance and harsh hits.", 0, 100, 50, 0, 334, 23 },
-    { P_BIAS,     "BALANCE",     "Shifts the balance: negative favours Dampen, positive favours Lift.", -100, 100, 0, 0, 430, 23 },
-    { P_BRIGHTEN, "TILT", "Leans the correction towards highs (+) or lows (−). Depends on Dampen and Lift.", -100, 100, 0, 0, 502, 23 },
-    { P_BOOST,    "CONTOUR",    "Fixed contour: boosts lows and slightly dips mids (or the reverse).", -6, 6, 0, 1, 574, 23 },
-    { P_LINK,     "LINK",     "Stereo link: 100 = same curve on both channels, 0 = each channel on its own.", 0, 100, 100, 0, 670, 23 },
-    { P_MIX,      "MIX",      "Scales the whole correction without blending in dry signal: no comb filtering.", 0, 100, 100, 0, 742, 23 },
-    { P_GAIN,     "OUTPUT",   "Output level. Press MATCH to compensate for the loudness change.", -24, 12, 0, 1, 814, 23 },
+    { P_TAME,     "Dampen",     "Reduces resonances and areas that stick out. The main cleaning control.", 0, 100, 45, 0, 24, 414 },
+    { P_RECOVER,  "Lift",  "Lifts areas that sit below their surroundings, while leaving very quiet content alone.", 0, 100, 20, 0, 182, 414 },
+    { P_DETAIL,   "Detail",   "Width of the corrections: 0 = broad and tonal, 100 = surgical.", 0, 100, 50, 0, 340, 414 },
+    { P_SPEED,    "Speed",    "Reaction: 0 = almost a static EQ that learns, 100 = chases sibilance and harsh hits.", 0, 100, 50, 0, 498, 414 },
+    { P_BIAS,     "Balance",     "Shifts the balance: negative favours Dampen, positive favours Lift.", -100, 100, 0, 0, 24, 471 },
+    { P_BRIGHTEN, "Tilt", "Leans the correction towards highs (+) or lows (−). Depends on Dampen and Lift.", -100, 100, 0, 0, 182, 471 },
+    { P_BOOST,    "Contour",    "Fixed contour: boosts lows and slightly dips mids (or the reverse).", -6, 6, 0, 1, 340, 471 },
+    { P_LINK,     "Stereo link",     "Stereo link: 100 = same curve on both channels, 0 = each channel on its own.", 0, 100, 100, 0, 656, 414 },
+    { P_MIX,      "Mix",      "Scales the whole correction without blending in dry signal: no comb filtering.", 0, 100, 100, 0, 498, 471 },
+    { P_GAIN,     "Output",   "Output level. Press MATCH to compensate for the loudness change.", -24, 12, 0, 1, 656, 471 },
 };
 #define NCTL ((int)(sizeof ctl / sizeof *ctl))
 static const char *zname[ZONES] = { "SUB", "MUD", "BOX", "HARSH", "SIZZLE" };
@@ -72,7 +81,7 @@ typedef struct {
 #else
     Display *dpy; Window win;
 #endif
-    cairo_surface_t *surf, *back; int pw, ph; double sc, ox, oy; int zoom, requested_zoom;
+    cairo_surface_t *surf, *back, *logo; int pw, ph; double sc, ox, oy; int zoom, requested_zoom;
     float v[P_COUNT], slot[P_COUNT]; int slot_b;
     int K; float spec[KMAX], ga[KMAX], gb[KMAX], avg[KMAX]; float loud, pin, pout; int dual, live;
     double t_frame, t_click;
@@ -104,7 +113,7 @@ static void limits(int p, float *lo, float *hi, float *def) {
 static void set(Ui *u, int p, float v) {
     float lo, hi, def; limits(p, &lo, &hi, &def); v = v < lo ? lo : v > hi ? hi : v;
     if (v == u->v[p]) return;
-    u->v[p] = v; u->dirty = 1; u->write(u->con, (uint32_t)p, sizeof(float), 0, &v);
+    u->v[p] = v; u->dirty = 1; if(u->write)u->write(u->con, (uint32_t)p, sizeof(float), 0, &v);
 }
 static void touch(Ui *u, int p, int on) { if (u->touch && u->touch->touch) u->touch->touch(u->touch->handle, (uint32_t)p, on != 0); }
 static int hit_port(int h) {
@@ -126,15 +135,20 @@ static void unguard(Display *d) { XSync(d, False); XSetErrorHandler(old_handler)
 
 /* ---- dibujo ---- */
 typedef struct { double r, g, b; } Rgb;
-static const Rgb BG = {.078,.090,.110}, PANEL = {.051,.059,.075}, LINE = {.165,.188,.227}, DIM = {.49,.53,.60}, TXT = {.88,.90,.93},
-                 TAME = {1,.478,.349}, REC = {.247,.816,.714}, ACC = {.96,.77,.35};
+#define RGB(hex) { ((hex >> 16) & 255) / 255.0, ((hex >> 8) & 255) / 255.0, (hex & 255) / 255.0 }
+static const Rgb BG = RGB(0xf3f1e9), PANEL = RGB(0x203b39),
+    LINE = RGB(0xc7cec2), DIM = RGB(0x687670), TXT = RGB(0x25332f),
+    GRID = RGB(0x49625c), PALE = RGB(0xd5e1d8), REC = RGB(0x7ad4bc),
+    ACC = RGB(0x167e70), TAME = RGB(0xe7a461), ORANGE = RGB(0xb86233),
+    ZONE_BG = RGB(0xe9ebe2), WHITE = RGB(0xffffff);
+#undef RGB
 static void col(cairo_t *c, Rgb q, double a) { cairo_set_source_rgba(c, q.r, q.g, q.b, a); }
 static void rrect(cairo_t *c, double x, double y, double w, double h, double r) {
     cairo_new_sub_path(c); cairo_arc(c, x + w - r, y + r, r, -M_PI/2, 0); cairo_arc(c, x + w - r, y + h - r, r, 0, M_PI/2);
     cairo_arc(c, x + r, y + h - r, r, M_PI/2, M_PI); cairo_arc(c, x + r, y + r, r, M_PI, 1.5*M_PI); cairo_close_path(c);
 }
 static double text(cairo_t *c, const char *s, double x, double y, double size, int bold, double align) {   /* align 0 izq, .5 centro, 1 der */
-    cairo_select_font_face(c, "Sans", CAIRO_FONT_SLANT_NORMAL, bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL); cairo_set_font_size(c, size);
+    cairo_select_font_face(c, "sans-serif", CAIRO_FONT_SLANT_NORMAL, bold ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL); cairo_set_font_size(c, size);
     cairo_text_extents_t e; cairo_text_extents(c, s, &e); cairo_move_to(c, x - align * e.x_advance, y); cairo_show_text(c, s); return e.x_advance;
 }
 static void fmt_hz(char *b, size_t n, double f) { if (f >= 1000) snprintf(b, n, f >= 9950 ? "%.0f kHz" : "%.1f kHz", f / 1000); else snprintf(b, n, "%.0f Hz", f); }
@@ -142,22 +156,45 @@ static void fmt_val(char *b, size_t n, int unit, float v, float lo) {
     if (fabsf(v) < .05f) v = 0;
     if (unit == 1) snprintf(b, n, v == 0 ? "%.1f dB" : "%+.1f dB", v); else if (unit == 2) fmt_hz(b, n, v); else snprintf(b, n, lo < 0 && v != 0 ? "%+.0f %%" : "%.0f %%", v);
 }
-static void button(cairo_t *c, double x, double y, double w, double h, const char *s, int on, Rgb k, int hover) {
-    rrect(c, x, y, w, h, 5); if (on) col(c, k, .95); else col(c, LINE, hover ? 1 : .6); cairo_fill(c);
-    if (on) col(c, PANEL, 1); else col(c, TXT, hover ? 1 : .82);
-    text(c, s, x + w/2, y + h/2 + 4, 11, 1, .5);
+static void rect(cairo_t *c, double x, double y, double w, double h, Rgb color, double alpha) {
+    if (w <= 0 || h <= 0) return;
+    cairo_rectangle(c, x,y,w,h); col(c,color,alpha); cairo_fill(c);
 }
-static void knob(cairo_t *c, const Ctl *k, float v, int hover, int active) {
-    const double a0 = .75*M_PI, span = 1.5*M_PI, t = (v - k->min) / (k->max - k->min), z = k->min < 0 && k->port != P_GAIN ? .5 : k->port == P_GAIN ? 24.0/36 : 0, r = k->r;
-    const Rgb q = k->port == P_TAME ? TAME : k->port == P_RECOVER ? REC : ACC; char b[32];
-    cairo_set_line_cap(c, CAIRO_LINE_CAP_ROUND); cairo_set_line_width(c, r > 30 ? 5 : 3.6);
-    cairo_new_path(c); cairo_arc(c, k->x, KY, r, a0, a0 + span); col(c, LINE, 1); cairo_stroke(c);
-    double p = a0 + span*t, s = a0 + span*z;
-    if (fabs(p - s) > .01) { cairo_new_path(c); if (p > s) cairo_arc(c, k->x, KY, r, s, p); else cairo_arc(c, k->x, KY, r, p, s); col(c, q, 1); cairo_stroke(c); }
-    cairo_new_path(c); cairo_arc(c, k->x, KY, r - (r > 30 ? 8 : 6), 0, 2*M_PI); cairo_set_source_rgb(c, hover ? .17 : .137, hover ? .195 : .157, hover ? .235 : .19); cairo_fill(c);
-    cairo_set_line_width(c, 2.4); cairo_move_to(c, k->x + cos(p)*(r*.38), KY + sin(p)*(r*.38)); cairo_line_to(c, k->x + cos(p)*(r - (r > 30 ? 12 : 9)), KY + sin(p)*(r - (r > 30 ? 12 : 9))); col(c, TXT, 1); cairo_stroke(c);
-    col(c, hover || active ? TXT : DIM, 1); text(c, k->name, k->x, KY - 46, 10.5, 1, .5);
-    fmt_val(b, sizeof b, k->unit, v, k->min); col(c, TXT, hover || active ? 1 : .85); text(c, b, k->x, KY + 50, 11.5, 0, .5);
+static void rule(cairo_t *c, double x, double y, double x2, double y2, Rgb color) {
+    cairo_set_line_width(c, 1); cairo_move_to(c,x,y); cairo_line_to(c,x2,y2);
+    col(c,color,1); cairo_stroke(c);
+}
+static void button(cairo_t *c, double x, double y, double w, double h, const char *s, int on, Rgb k, int hover) {
+    rect(c,x,y,w,h,on?k:hover?ACC:LINE,1);
+    if (!on) rect(c,x+1,y+1,w-2,h-2,hover?ZONE_BG:BG,1);
+    col(c,on?WHITE:TXT,1); text(c,s,x+w/2,y+h/2+4,11.5,1,.5);
+}
+static void slider(cairo_t *c, const Ctl *k, float v, int hover, int active) {
+    char b[32]; const double x=k->x,y=k->y,w=CONTROL_W;
+    const double t=clampd((v-k->min)/(k->max-k->min),0,1);
+    const double zero=k->min<0 ? (0-k->min)/(k->max-k->min) : 0;
+    const double at=x+5+t*(w-10), center=x+5+zero*(w-10);
+    const Rgb q=k->port==P_TAME?ORANGE:ACC;
+    col(c,TXT,1); text(c,k->name,x,y+12,12,1,0);
+    fmt_val(b,sizeof b,k->unit,v,k->min); text(c,b,x+w,y+12,12,0,1);
+    rect(c,x+5,y+29,w-10,2,LINE,1);
+    rect(c,fmin(at,center),y+29,fabs(at-center),2,q,1);
+    if(k->min<0) rect(c,center-.5,y+26,1,8,DIM,.8);
+    rect(c,at-4,y+22,8,16,q,1);
+    if (hover||active) rule(c,x,y+43,x+w,y+43,q);
+}
+static cairo_status_t read_logo(void *ctx,unsigned char *out,unsigned int n) {
+    size_t *off=ctx;
+    if (*off>sizeof ixi_logo_png || n>sizeof ixi_logo_png-*off) return CAIRO_STATUS_READ_ERROR;
+    memcpy(out,ixi_logo_png+*off,n); *off+=n; return CAIRO_STATUS_SUCCESS;
+}
+static void draw_logo(Ui *u,cairo_t *c) {
+    if (!u->logo) {
+        size_t off=0;
+        u->logo=cairo_image_surface_create_from_png_stream(read_logo,&off);
+        if(cairo_surface_status(u->logo)!=CAIRO_STATUS_SUCCESS){cairo_surface_destroy(u->logo);u->logo=NULL;}
+    }
+    if(u->logo){cairo_set_source_surface(c,u->logo,164,18);cairo_paint(c);}
 }
 
 static void curve_path(cairo_t *c, const Ui *u, const float *g) {
@@ -174,28 +211,25 @@ static void curve_fill(cairo_t *c, const Ui *u, const float *g, int up, Rgb q) {
 
 static void draw_graph(Ui *u, cairo_t *c) {
     static const int fr[] = { 30, 50, 100, 200, 500, 1000, 2000, 5000, 10000 }; char b[64];
-    rrect(c, GX, GY, GW, GH, 6); col(c, PANEL, 1); cairo_fill(c);
-    cairo_save(c); rrect(c, GX, GY, GW, GH, 6); cairo_clip(c); cairo_set_line_width(c, 1);
+    cairo_rectangle(c, GX, GY, GW, GH); col(c, PANEL, 1); cairo_fill(c);
+    cairo_save(c); cairo_rectangle(c, GX, GY, GW, GH); cairo_clip(c); cairo_set_line_width(c, 1);
     for (unsigned i = 0; i < sizeof fr / sizeof *fr; i++) {
-        double x = floor(fx(fr[i])) + .5; cairo_move_to(c, x, GY); cairo_line_to(c, x, GY + GH); col(c, LINE, .55); cairo_stroke(c);
-        if (fr[i] >= 1000) snprintf(b, sizeof b, "%dk", fr[i] / 1000); else snprintf(b, sizeof b, "%d", fr[i]);
-        col(c, DIM, .9); text(c, b, x + 4, GY + GH - 6, 9.5, 0, 0);
+        double x = floor(fx(fr[i])) + .5; cairo_move_to(c, x, GY); cairo_line_to(c, x, GY + GH); col(c, GRID, .75); cairo_stroke(c);
     }
     for (int d = -9; d <= 9; d += 3) {
-        double y = floor(gy(d)) + .5; cairo_move_to(c, GX, y); cairo_line_to(c, GX + GW, y); col(c, LINE, d ? .45 : 1); cairo_stroke(c);
-        if (d) { snprintf(b, sizeof b, "%+d", d); col(c, DIM, .7); text(c, b, GX + 6, y - 3, 9, 0, 0); }
+        double y = floor(gy(d)) + .5; cairo_move_to(c, GX, y); cairo_line_to(c, GX + GW, y); col(c, GRID, d ? .65 : 1); cairo_stroke(c);
     }
     const int on = u->v[P_ENABLED] > .5f;
     if (u->live) {
         /* entrada en relleno, salida en linea */
         cairo_move_to(c, GX, GY + GH);
         for (int k = 0; k < u->K; k++) cairo_line_to(c, k ? fx(band_hz(k)) : GX, sy(u->spec[k]));
-        cairo_line_to(c, GX + GW, sy(u->spec[u->K - 1])); cairo_line_to(c, GX + GW, GY + GH); cairo_close_path(c); cairo_set_source_rgba(c, .42, .50, .62, .26); cairo_fill(c);
+        cairo_line_to(c, GX + GW, sy(u->spec[u->K - 1])); cairo_line_to(c, GX + GW, GY + GH); cairo_close_path(c); col(c, GRID, .9); cairo_fill(c);
         for (int k = 0; k < u->K; k++) { double y = sy(u->spec[k] + .5 * (u->ga[k] + u->gb[k])); if (k) cairo_line_to(c, fx(band_hz(k)), y); else cairo_move_to(c, GX, y); }
-        cairo_set_line_width(c, 1.1); cairo_set_source_rgba(c, .66, .74, .86, .8); cairo_stroke(c);
+        cairo_set_line_width(c, 1.1); col(c, REC, .8); cairo_stroke(c);
         curve_fill(c, u, u->ga, 0, TAME); curve_fill(c, u, u->ga, 1, REC);
-        curve_path(c, u, u->ga); cairo_set_line_width(c, 1.8); col(c, TXT, on ? .95 : .3); cairo_stroke(c);
-        if (u->dual) { double ds[] = { 5, 4 }; cairo_set_dash(c, ds, 2, 0); curve_path(c, u, u->gb); col(c, ACC, .95); cairo_stroke(c); cairo_set_dash(c, NULL, 0, 0); }
+        curve_path(c, u, u->ga); cairo_set_line_width(c, 1.8); col(c, WHITE, on ? .96 : .35); cairo_stroke(c);
+        if (u->dual) { double ds[] = { 5, 4 }; cairo_set_dash(c, ds, 2, 0); curve_path(c, u, u->gb); col(c, TAME, .95); cairo_stroke(c); cairo_set_dash(c, NULL, 0, 0); }
         /* etiquetas en las correcciones que persisten */
         if (on) for (int sign = -1, n = 0; sign <= 1; sign += 2) {
             double used[3] = { -1e9, -1e9, -1e9 }; int max = sign < 0 ? 3 : 1;
@@ -209,89 +243,132 @@ static void draw_graph(Ui *u, cairo_t *c) {
                 if (best < 0) break;
                 double x = fx(band_hz(best)), y = clampd(gy(sign * fmaxf(sign * u->avg[best], sign * u->ga[best])) - sign * 16 + (sign < 0 ? 4 : 0), GY + 16, GY + GH - 34); used[n] = x; char h[24];
                 fmt_hz(h, sizeof h, band_hz(best)); snprintf(b, sizeof b, "%s  %+.1f", h, u->avg[best]); double lx = clampd(x, GX + 50, GX + GW - 50);
-                cairo_text_extents_t e; cairo_select_font_face(c, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD); cairo_set_font_size(c, 10); cairo_text_extents(c, b, &e);
-                rrect(c, lx - e.x_advance/2 - 5, y - 11, e.x_advance + 10, 15, 4); col(c, PANEL, .78); cairo_fill(c); col(c, sign < 0 ? TAME : REC, 1); text(c, b, lx, y, 10, 1, .5);
+                cairo_text_extents_t e; cairo_select_font_face(c, "sans-serif", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD); cairo_set_font_size(c, 10); cairo_text_extents(c, b, &e);
+                cairo_rectangle(c, lx - e.x_advance/2 - 5, y - 11, e.x_advance + 10, 15); col(c, PANEL, .78); cairo_fill(c); col(c, sign < 0 ? TAME : REC, 1); text(c, b, lx, y, 10, 1, .5);
             }
         }
-    } else { col(c, DIM, 1); text(c, "Press play to see the analysis", GX + GW/2, GY + GH/2 - 14, 13, 0, .5); }
+    } else { col(c, PALE, 1); text(c, "Press play to see the analysis", GX + GW/2, GY + GH/2 - 14, 13, 0, .5); }
     /* limites */
-    double xl = fx(u->v[P_LOW]), xh = fx(u->v[P_HIGH]); cairo_set_source_rgba(c, .03, .035, .045, .72);
+    double xl = fx(u->v[P_LOW]), xh = fx(u->v[P_HIGH]); cairo_set_source_rgba(c, .07, .13, .12, .68);
     cairo_rectangle(c, GX, GY, xl - GX, GH); cairo_rectangle(c, xh, GY, GX + GW - xh, GH); cairo_fill(c);
     for (int i = 0; i < 2; i++) {
         double x = i ? xh : xl; int h = u->hover == (i ? HIT_HIGH : HIT_LOW) || u->drag == (i ? HIT_HIGH : HIT_LOW);
-        cairo_move_to(c, x, GY); cairo_line_to(c, x, GY + GH); cairo_set_line_width(c, h ? 2.5 : 1.4); col(c, ACC, h ? 1 : .55); cairo_stroke(c);
-        rrect(c, i ? x - 9 : x, GY + 8, 9, 26, 2); col(c, ACC, h ? 1 : .7); cairo_fill(c);
-        if (h) { fmt_hz(b, sizeof b, xf(x)); col(c, ACC, 1); text(c, b, i ? x - 14 : x + 14, GY + 25, 11, 1, i); }
+        cairo_move_to(c, x, GY); cairo_line_to(c, x, GY + GH); cairo_set_line_width(c, h ? 2.5 : 1.4); col(c, TAME, h ? 1 : .65); cairo_stroke(c);
+        cairo_rectangle(c, i ? x - 9 : x, GY + 8, 9, 26); col(c, TAME, h ? 1 : .85); cairo_fill(c);
+        if (h) { fmt_hz(b, sizeof b, xf(x)); col(c, TAME, 1); text(c, b, i ? x - 14 : x + 14, GY + 25, 11, 1, i); }
     }
     if (u->hover == HIT_GRAPH && u->drag < 0 && u->live) {
-        cairo_move_to(c, u->mx, GY); cairo_line_to(c, u->mx, GY + GH); cairo_set_line_width(c, 1); col(c, TXT, .25); cairo_stroke(c);
+        cairo_move_to(c, u->mx, GY); cairo_line_to(c, u->mx, GY + GH); cairo_set_line_width(c, 1); col(c, PALE, .45); cairo_stroke(c);
         int k = (int)clampd((hz_to_erb(xf(u->mx)) - hz_to_erb(20)) * BANDS_PER_ERB + .5, 0, u->K - 1); char h[24]; fmt_hz(h, sizeof h, xf(u->mx));
-        snprintf(b, sizeof b, "%s   now %+.1f dB   average %+.1f dB", h, u->ga[k], u->avg[k]); col(c, TXT, .9); text(c, b, GX + GW/2, GY + 18, 11, 0, .5);
+        snprintf(b, sizeof b, "%s   now %+.1f dB   average %+.1f dB", h, u->ga[k], u->avg[k]); col(c, WHITE, .96); text(c, b, GX + GW/2, GY + 18, 11, 0, .5);
     }
-    if (u->v[P_DELTA] > .5f) { col(c, ACC, 1); text(c, "LISTENING TO THE DIFFERENCE ONLY", GX + GW/2, GY + 38, 12, 1, .5); }
-    if (!on) { rrect(c, GX, GY, GW, GH, 6); col(c, PANEL, .55); cairo_fill(c); col(c, TXT, .9); text(c, "BYPASS", GX + GW/2, GY + 60, 18, 1, .5); }
+    if (u->v[P_DELTA] > .5f) { col(c, TAME, 1); text(c, "LISTENING TO THE DIFFERENCE ONLY", GX + GW/2, GY + 38, 12, 1, .5); }
+    if (!on) { cairo_rectangle(c, GX, GY, GW, GH); col(c, PANEL, .55); cairo_fill(c); col(c, WHITE, .96); text(c, "BYPASS", GX + GW/2, GY + 60, 18, 1, .5); }
+    /* Axis labels sit above the moving spectrum, never underneath its fill. */
+    rect(c,GX,GY+GH-16,GW,16,PANEL,.92);
+    for(unsigned i=0;i<sizeof fr/sizeof *fr;i++){
+        if(fr[i]>=1000)snprintf(b,sizeof b,"%dk",fr[i]/1000);
+        else snprintf(b,sizeof b,"%d",fr[i]);
+        col(c,PALE,1); text(c,b,fx(fr[i])+4,GY+GH-4,10,0,0);
+    }
+    for(int d=-9;d<=9;d+=3){
+        if(!d)continue;
+        snprintf(b,sizeof b,"%+d",d);
+        col(c,PALE,.95);text(c,b,GX+12,gy(d)-3,9.5,0,0);
+    }
     cairo_restore(c);
-    if (u->dual) { const char *n[2] = { u->dual == 2 ? "MID" : "L", u->dual == 2 ? "SIDE" : "R" }; col(c, TXT, 1); text(c, n[0], GX + GW - 74, GY + 18, 10.5, 1, 1); col(c, ACC, 1); text(c, n[1], GX + GW - 64, GY + 18, 10.5, 1, 0); }
+    if (u->dual) { const char *n[2] = { u->dual == 2 ? "MID" : "L", u->dual == 2 ? "SIDE" : "R" }; col(c, WHITE, 1); text(c, n[0], GX + GW - 74, GY + 18, 10.5, 1, 1); col(c, TAME, 1); text(c, n[1], GX + GW - 64, GY + 18, 10.5, 1, 0); }
 }
 
 /* Con audio en marcha solo cambian la grafica, los medidores y la cifra de sonoridad: se redibuja solo eso. */
 static void live_clip(const Ui *u, cairo_t *c) {
     cairo_save(c); cairo_translate(c, u->ox, u->oy); cairo_scale(c, u->sc, u->sc);
-    cairo_rectangle(c, GX - 2, GY - 2, W - GX, GH + 4); cairo_rectangle(c, 856, KY - 28, 92, 26); cairo_restore(c); cairo_clip(c);
+    cairo_rectangle(c,CHART_X,CHART_Y,CHART_W,CHART_H);
+    cairo_rectangle(c,MATCH_X,440,MATCH_W,32);
+    cairo_restore(c); cairo_clip(c);
 }
-static void draw(Ui *u, int all) {
-    #if defined(_WIN32) || defined(__APPLE__)
+static void paint(Ui *u,cairo_t *c,int all) {
+    if (!all) live_clip(u,c);
+    col(c,BG,1); cairo_paint(c); cairo_set_antialias(c,CAIRO_ANTIALIAS_DEFAULT);
+    cairo_translate(c,u->ox,u->oy); cairo_scale(c,u->sc,u->sc);
+    char b[96]; const int hv=u->drag>=0?u->drag:u->hover;
+    if (all) {
+        col(c,TXT,1); text(c,"Argitu",24,40,32,1,0);
+        col(c,DIM,1); text(c,"Adaptive spectral EQ",26,60,12,0,0);
+        draw_logo(u,c);
+        button(c,466,24,64,34,u->slot_b?"A  [B]":"[A]  B",0,ACC,hv==HIT_AB);
+        button(c,536,24,61,34,u->slot_b?"B → A":"A → B",0,ACC,hv==HIT_COPY);
+        button(c,603,24,48,34,"M/S",u->v[P_MS]>.5f,ACC,hv==HIT_MS);
+        button(c,657,24,68,34,"Delta",u->v[P_DELTA]>.5f,ACC,hv==HIT_DELTA);
+        button(c,731,24,75,34,"Bypass",u->v[P_ENABLED]<.5f,ORANGE,hv==HIT_BYPASS);
+        button(c,818,24,30,34,"−",0,ACC,hv==HIT_SIZE_DOWN);
+        snprintf(b,sizeof b,"%d%%",u->zoom);
+        button(c,851,24,52,34,b,0,ACC,hv==HIT_SIZE);
+        button(c,906,24,30,34,"+",0,ACC,hv==HIT_SIZE_UP);
+        rule(c,24,73,936,73,LINE);
+    }
+    rect(c,CHART_X,CHART_Y,CHART_W,CHART_H,PANEL,1);
+    col(c,WHITE,1); text(c,"Spectrum",36,100,14,1,0);
+    rect(c,517,91,10,9,GRID,1); col(c,PALE,1); text(c,"Input",533,100,11,0,0);
+    rule(c,590,96,603,96,REC); col(c,PALE,1); text(c,"Processed",609,100,11,0,0);
+    rule(c,688,96,701,96,WHITE); col(c,PALE,1); text(c,"Correction",707,100,11,0,0);
+    draw_graph(u,c);
+    for(int i=0;i<2;i++){
+        const double db=20*log10(fmax(i?u->pout:u->pin,1e-6));
+        const double t=clampd((db+60)/66,0,1),mx=GX+GW+9+i*19,h=GH-15;
+        rect(c,mx,GY,13,h,GRID,.65);
+        rect(c,mx+2,GY+h*(1-t),9,h*t,db>0?TAME:i?REC:PALE,1);
+        rect(c,mx,GY+h*(6.0/66),13,1,WHITE,.6);
+        col(c,PALE,1); text(c,i?"OUT":"IN",mx+6.5,GY+GH,9,1,.5);
+    }
+    if(all) {
+        col(c,TXT,1); text(c,"Zone sensitivity",24,364,12,1,0);
+        for(int i=0;i<ZONES;i++){
+            const double x0=zone_edge(i)+1.5,x1=zone_edge(i+1)-1.5,w=x1-x0,m=x0+w/2;
+            const float v=u->v[P_SUB+i]; const int h=hv==HIT_ZONE+i;
+            rect(c,x0,ZY,w,ZH,h?ACC:LINE,1); rect(c,x0+1,ZY+1,w-2,ZH-2,ZONE_BG,1);
+            rect(c,v<0?m+v*.01*w/2:m,ZY+1,fabs(v)*.01*w/2,ZH-2,v>0?ORANGE:ACC,.25);
+            rect(c,m-.5,ZY+ZH-9,1,8,DIM,.8);
+            col(c,TXT,1); text(c,zname[i],x0+9,ZY+20,10.5,1,0);
+            snprintf(b,sizeof b,v?"%+.0f":"%.0f",v); text(c,b,x1-9,ZY+20,11,0,1);
+        }
+        for(int i=0;i<NCTL;i++)slider(c,&ctl[i],u->v[ctl[i].port],hv==i,u->drag==i);
+        rule(c,811,413,811,514,LINE);
+        col(c,TXT,1); text(c,"Loudness",MATCH_X,427,12,1,0);
+        button(c,MATCH_X,MATCH_Y,MATCH_W,MATCH_H,"Match",0,ACC,hv==HIT_MATCH);
+    }
+    const double lu=round((u->loud+u->v[P_GAIN])*10)/10;
+    snprintf(b,sizeof b,lu==0?"0.0 LU":"%+.1f LU",lu);
+    col(c,u->live&&fabs(lu)>.3?ACC:TXT,1);
+    text(c,u->live?b:"–",MATCH_X+MATCH_W/2,462,20,1,.5);
+    if(all) {
+        const char *help="Hover over a control for help  /  Right-click to reset  /  Shift for fine adjustment";
+        if(hv>=0&&hv<NCTL)help=ctl[hv].help;
+        else if(hv>=HIT_ZONE&&hv<HIT_ZONE+ZONES)help=zhelp[hv-HIT_ZONE];
+        else switch(hv){
+            case HIT_LOW: case HIT_HIGH: help="Processing range: no correction outside these limits.";break;
+            case HIT_DELTA:help="Delta: listen only to what is removed or added.";break;
+            case HIT_MS:help="Mid/Side: lower Stereo link to give centre and sides separate curves.";break;
+            case HIT_BYPASS:help="Smooth bypass with the same delay as the processed signal.";break;
+            case HIT_AB:help="Compare two settings.";break;
+            case HIT_COPY:help="Copy the current settings to the other slot.";break;
+            case HIT_MATCH:help="Adjust Output to offset the measured loudness change.";break;
+            case HIT_SIZE_DOWN:case HIT_SIZE_UP:case HIT_SIZE:help="− / + changes size; click percentage to reset to 100%.";break;
+            case HIT_GRAPH:help="Orange: reduced spectrum. Green: lifted spectrum. Drag gold edges to limit the range.";break;
+        }
+        rule(c,24,531,936,531,LINE);
+        col(c,hv==HIT_NONE?DIM:TXT,1);text(c,help,24,549,11,0,0);
+        col(c,DIM,1);text(c,"v2.0.1",936,549,10,0,1);
+    }
+}
+static void draw(Ui *u,int all) {
+#if defined(_WIN32) || defined(__APPLE__)
     if (!u->back) return;
 #else
     if (!u->surf || !u->back) return;
 #endif
-    cairo_t *c = cairo_create(u->back); if (!all) live_clip(u, c);
-    col(c, BG, 1); cairo_paint(c); cairo_set_antialias(c, CAIRO_ANTIALIAS_FAST);
-    cairo_translate(c, u->ox, u->oy); cairo_scale(c, u->sc, u->sc); char b[96];
-    const int hv = u->drag >= 0 ? u->drag : u->hover;
-    if (all) {
-    double x = 16; col(c, TXT, 1); x += text(c, "ARGITU", x, 31, 19, 1, 0) + 14; col(c, DIM, 1); text(c, "spectral cleaner", x, 30, 11.5, 0, 0);
-    button(c, 522, 12, 58, 25, u->slot_b ? "A  [B]" : "[A]  B", 0, ACC, hv == HIT_AB); button(c, 586, 12, 58, 25, u->slot_b ? "B → A" : "A → B", 0, ACC, hv == HIT_COPY);
-    button(c, 660, 12, 48, 25, "M/S", u->v[P_MS] > .5f, ACC, hv == HIT_MS); button(c, 714, 12, 62, 25, "DELTA", u->v[P_DELTA] > .5f, ACC, hv == HIT_DELTA);
-    button(c, 782, 12, 74, 25, "BYPASS", u->v[P_ENABLED] < .5f, TAME, hv == HIT_BYPASS); button(c, 862, 12, 21, 25, "-", 0, ACC, hv == HIT_SIZE_DOWN); snprintf(b, sizeof b, "%d%%", u->zoom); button(c, 885, 12, 42, 25, b, 0, ACC, hv == HIT_SIZE); button(c, 929, 12, 21, 25, "+", 0, ACC, hv == HIT_SIZE_UP);
-    }
-    draw_graph(u, c);
-    /* medidores de pico */
-    for (int i = 0; i < 2; i++) {
-        double db = 20 * log10(fmax(i ? u->pout : u->pin, 1e-6)), t = clampd((db + 60) / 66, 0, 1), mx = GX + GW + 9 + i * 18, h = GH - 14;
-        rrect(c, mx, GY, 13, h, 3); col(c, PANEL, 1); cairo_fill(c); cairo_rectangle(c, mx + 1.5, GY + h * (1 - t), 10, h * t); if (db > 0) col(c, TAME, 1); else if (i) col(c, REC, .85); else col(c, DIM, .8); cairo_fill(c);
-        cairo_rectangle(c, mx, GY + h * (6.0/66), 13, 1); col(c, TXT, .5); cairo_fill(c); col(c, DIM, 1); text(c, i ? "OUT" : "IN", mx + 6.5, GY + GH, 8.5, 1, .5);
-    }
-    /* zonas */
-    if (all) for (int i = 0; i < ZONES; i++) {
-        double x0 = zone_edge(i) + 1.5, x1 = zone_edge(i + 1) - 1.5, w = x1 - x0, m = x0 + w/2; float v = u->v[P_SUB + i]; int h = hv == HIT_ZONE + i;
-        cairo_save(c); rrect(c, x0, ZY, w, ZH, 4); cairo_clip(c); col(c, PANEL, 1); cairo_paint(c);
-        cairo_rectangle(c, v < 0 ? m + v*.01*w/2 : m, ZY, fabs(v)*.01*w/2, ZH); col(c, v > 0 ? TAME : DIM, v > 0 ? .55 : .35); cairo_fill(c);
-        cairo_rectangle(c, m - .5, ZY, 1, ZH); col(c, LINE, 1); cairo_fill(c); cairo_restore(c);
-        if (h) { rrect(c, x0 + .5, ZY + .5, w - 1, ZH - 1, 4); cairo_set_line_width(c, 1); col(c, TAME, .8); cairo_stroke(c); }
-        col(c, h ? TXT : DIM, 1); text(c, zname[i], x0 + 9, ZY + 18, 10.5, 1, 0); snprintf(b, sizeof b, v ? "%+.0f" : "%.0f", v); col(c, TXT, v || h ? 1 : .5); text(c, b, x1 - 8, ZY + 18, 10.5, 0, 1);
-    }
-    if (all) for (int i = 0; i < NCTL; i++) knob(c, &ctl[i], u->v[ctl[i].port], hv == i, u->drag == i);
-    static const double sep[] = { 212, 382, 622 }; cairo_set_line_width(c, 1);
-    if (all) for (int i = 0; i < 3; i++) { cairo_move_to(c, sep[i] + .5, KY - 44); cairo_line_to(c, sep[i] + .5, KY + 46); col(c, LINE, .8); cairo_stroke(c); }
-    const double lu = round((u->loud + u->v[P_GAIN]) * 10) / 10; snprintf(b, sizeof b, lu == 0 ? "0.0 LU" : "%+.1f LU", lu);
-    col(c, u->live && fabs(lu) > .3 ? ACC : TXT, 1); text(c, u->live ? b : "–", 902, KY - 10, 14, 1, .5);
-    if (all) {
-    col(c, DIM, 1); text(c, "LOUDNESS", 902, KY - 46, 10.5, 1, .5); button(c, 866, KY + 6, 72, 25, "MATCH", 0, REC, hv == HIT_MATCH);
-    /* ayuda */
-    const char *help = "Hover over a control to see what it does.   Double-click: reset.   Shift: fine adjust.   Wheel: step.";
-    if (hv >= 0 && hv < NCTL) help = ctl[hv].help; else if (hv >= HIT_ZONE && hv < HIT_ZONE + ZONES) help = zhelp[hv - HIT_ZONE];
-    else switch (hv) {
-        case HIT_LOW: case HIT_HIGH: help = "Processing range. No correction is applied outside these limits."; break;
-        case HIT_DELTA: help = "Delta: hear only what is removed and added. If you hear the whole song there, it is too much."; break;
-        case HIT_MS: help = "Mid/Side: analyses centre and sides. Lower LINK to give each its own curve."; break;
-        case HIT_BYPASS: help = "Smooth bypass, with the same delay as the processed signal."; break;
-        case HIT_AB: help = "Switches between two settings to compare them."; break; case HIT_COPY: help = "Copies the current settings to the other slot."; break;
-        case HIT_MATCH: help = "Sets OUTPUT to offset the measured loudness change, so you compare at equal volume."; break;
-        case HIT_SIZE_DOWN: case HIT_SIZE_UP: case HIT_SIZE: help = "Window size: - / + to resize; click percentage to reset to 100%; mouse wheel also works."; break; case HIT_GRAPH: help = "Orange: what is reduced. Green: what is lifted. Drag the yellow edges to limit the range."; break;
-    }
-    cairo_rectangle(c, 0, H - 32, W, 32); col(c, PANEL, 1); cairo_fill(c); col(c, hv == HIT_NONE ? DIM : TXT, .95); text(c, help, 16, H - 12, 11.5, 0, 0);
-    }
+    cairo_t *c=cairo_create(u->back);
+    paint(u,c,all);
     cairo_destroy(c); cairo_surface_flush(u->back);
 #if defined(_WIN32)
     InvalidateRect(u->win, NULL, FALSE);
@@ -307,15 +384,15 @@ static void draw(Ui *u, int all) {
 /* ---- raton ---- */
 static int in(double x, double y, double a, double b, double w, double h) { return x >= a && x < a + w && y >= b && y < b + h; }
 static int pick(const Ui *u, double x, double y) {
-    if (y < 44) {
-        if (in(x, y, 522, 12, 58, 25)) return HIT_AB;
-        if (in(x, y, 586, 12, 58, 25)) return HIT_COPY;
-        if (in(x, y, 660, 12, 48, 25)) return HIT_MS;
-        if (in(x, y, 714, 12, 62, 25)) return HIT_DELTA;
-        if (in(x, y, 782, 12, 74, 25)) return HIT_BYPASS;
-        if (in(x, y, 862, 12, 21, 25)) return HIT_SIZE_DOWN;
-        if (in(x, y, 885, 12, 42, 25)) return HIT_SIZE;
-        if (in(x, y, 929, 12, 21, 25)) return HIT_SIZE_UP;
+    if (y < 73) {
+        if (in(x,y,466,24,64,34)) return HIT_AB;
+        if (in(x,y,536,24,61,34)) return HIT_COPY;
+        if (in(x,y,603,24,48,34)) return HIT_MS;
+        if (in(x,y,657,24,68,34)) return HIT_DELTA;
+        if (in(x,y,731,24,75,34)) return HIT_BYPASS;
+        if (in(x,y,818,24,30,34)) return HIT_SIZE_DOWN;
+        if (in(x,y,851,24,52,34)) return HIT_SIZE;
+        if (in(x,y,906,24,30,34)) return HIT_SIZE_UP;
         return HIT_NONE;
     }
     if (in(x, y, GX - 2, GY, GW + 4, GH)) {
@@ -324,8 +401,8 @@ static int pick(const Ui *u, double x, double y) {
         return HIT_GRAPH;
     }
     if (in(x, y, GX, ZY, GW, ZH)) for (int i = 0; i < ZONES; i++) if (x < zone_edge(i + 1)) return HIT_ZONE + i;
-    if (in(x, y, 866, KY + 6, 72, 25)) return HIT_MATCH;
-    for (int i = 0; i < NCTL; i++) if (fabs(x - ctl[i].x) < (ctl[i].r > 30 ? 44 : 34) && y > KY - 58 && y < KY + 56) return i;
+    if (in(x,y,MATCH_X,MATCH_Y,MATCH_W,MATCH_H)) return HIT_MATCH;
+    for (int i = 0; i < NCTL; i++) if (in(x,y,ctl[i].x,ctl[i].y,CONTROL_W,44)) return i;
     return HIT_NONE;
 }
 static void copy_slot(Ui *u, float *dst, const float *src) { (void)u; memcpy(dst, src, sizeof(float) * P_COUNT); }
@@ -374,6 +451,9 @@ static void press(Ui *u, double x, double y, unsigned button, unsigned mod) {
         if (p == P_LOW || p == P_HIGH) set(u, p, u->v[p] * powf(2, s / 12)); else set(u, p, u->v[p] + s * (hi - lo) / 50);
         touch(u, p, 0); return;
     }
+    if (button == 3 && p >= 0 && p != P_DELTA && p != P_MS && p != P_ENABLED) {
+        touch(u,p,1); set(u,p,def); touch(u,p,0); return;
+    }
     if (button != 1) return;
     const double t = now(); const int twice = t - u->t_click < .35 && u->last_hit == h; u->t_click = twice ? 0 : t; u->last_hit = h;
     switch (h) {
@@ -385,7 +465,13 @@ static void press(Ui *u, double x, double y, unsigned button, unsigned mod) {
         case HIT_SIZE: case HIT_SIZE_DOWN: case HIT_SIZE_UP: return;
     }
     if (twice || (mod & ControlMask)) { touch(u, p, 1); set(u, p, def); touch(u, p, 0); return; }
-    u->drag = h; u->dx0 = x; u->dy0 = y; u->dv0 = u->v[p]; touch(u, p, 1);
+    u->drag=h; touch(u,p,1);
+    if(h>=0 && h<NCTL && y>=ctl[h].y+20 && !(mod&ShiftMask)){
+        const double t=clampd((x-ctl[h].x-5)/(CONTROL_W-10),0,1);
+        float val=(float)(lo+t*(hi-lo));
+        set(u,p,hi>50?roundf(val):roundf(val*10)/10);
+    }
+    u->dx0=x;u->dy0=y;u->dv0=u->v[p];
 }
 static void motion(Ui *u, double x, double y, unsigned mod) {
     u->mx = x; u->my = y;
@@ -393,7 +479,7 @@ static void motion(Ui *u, double x, double y, unsigned mod) {
     const int p = hit_port(u->drag); float lo, hi, def; limits(p, &lo, &hi, &def); const double fine = mod & ShiftMask ? .15 : 1; double v;
     if (u->drag == HIT_LOW || u->drag == HIT_HIGH) v = u->dv0 * pow(1000, (x - u->dx0) * fine / GW);
     else if (u->drag >= HIT_ZONE) { int i = u->drag - HIT_ZONE; v = u->dv0 + (x - u->dx0) * fine * 200 / (zone_edge(i + 1) - zone_edge(i)); }
-    else v = u->dv0 + (u->dy0 - y + (x - u->dx0) * .5) * fine * (hi - lo) / 180;
+    else v = u->dv0 + (x-u->dx0) * fine * (hi-lo) / (CONTROL_W-10);
     /* El valor sin redondear se guarda aparte: asi los movimientos lentos no se pierden y Mayus se puede pulsar a mitad. */
     v = clampd(v, lo, hi); u->dv0 = (float)v; u->dx0 = x; u->dy0 = y;
     if (u->drag != HIT_LOW && u->drag != HIT_HIGH) {
@@ -484,6 +570,7 @@ static void cleanup(LV2UI_Handle h) {
     Ui *u = h; guard(u->dpy);
     if (u->back) cairo_surface_destroy(u->back);
     if (u->surf) cairo_surface_destroy(u->surf);
+    if (u->logo) cairo_surface_destroy(u->logo);
     if (!u->dead) XDestroyWindow(u->dpy, u->win);
     unguard(u->dpy); XCloseDisplay(u->dpy); free(u);
 }
@@ -599,6 +686,7 @@ void argitu_ui_close(void *handle) {
     release_drag(u);
     if(!u->dead)DestroyWindow(u->win);
     if(u->back)cairo_surface_destroy(u->back);
+    if(u->logo)cairo_surface_destroy(u->logo);
     free(u);if(--window_count==0)UnregisterClassW(window_class,window_module);
 }
 void argitu_ui_resize(void *handle,int width,int height) {
@@ -786,6 +874,7 @@ void argitu_ui_close(void *handle) {
     [(ArgituNativeViewV2 *)u->win detachEngine];
     [u->win removeFromSuperview]; [u->win release];
     if (u->back) cairo_surface_destroy(u->back);
+    if (u->logo) cairo_surface_destroy(u->logo);
     free(u);
 }
 void argitu_ui_resize(void *handle, int width, int height) {

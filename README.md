@@ -4,6 +4,10 @@
 
 Argitu is an adaptive spectral equalizer that continuously analyses the incoming audio and reshapes its frequency balance in real time. Rather than relying on fixed EQ curves, it responds to the spectral character of the signal, reducing excessive resonances, bringing out masked detail and improving clarity while preserving the original tonal character. Its controls let you shape the correction from subtle, broad tonal adjustments to precise, dynamic spectral processing.
 
+![Argitu — interface preview](assets/Argitu-preview.png)
+
+*Interface preview with illustrative spectrum and correction curves.*
+
 ## Features
 
 - Multi-resolution spectral analysis on an ERB auditory frequency scale and minimum-phase filtering.
@@ -11,13 +15,13 @@ Argitu is an adaptive spectral equalizer that continuously analyses the incoming
 - Five frequency regions with independent sensitivity, and adjustable lower and upper processing limits.
 - Stereo linking, Mid/Side operation, Delta monitoring, latency-compensated bypass and Mix.
 - Real-time spectrum, correction curves, input/output meters and loudness difference with a Match button.
-- A/B comparison, mouse-wheel and fine adjustment, double-click reset, and explicit zoom controls.
+- A/B comparison, direct-access horizontal sliders, mouse-wheel and fine adjustment, right-click or double-click reset, and explicit zoom controls.
 
 ## Downloads
 
 See [GitHub Releases](https://github.com/enrike/Argitu/releases) for published builds. The targets are Linux x86-64 (LV2), Windows x64 (VST3) and macOS (Universal VST3 for Intel and Apple Silicon). The native editors share the same Cairo renderer and controls. Testing in Windows and macOS DAWs is still pending. The ten factory presets are included in LV2; VST3 factory presets are not yet provided.
 
-The old 0.1 prototype is retired. Argitu 2 uses new plugin identifiers; existing sessions using earlier versions will not automatically migrate.
+The old 0.1 prototype is retired. Argitu 2 introduced new plugin identifiers; sessions using that earlier prototype will not automatically migrate. The 2.0.1 interface update retains the 2.0.0 plugin identifiers and DSP parameters.
 
 ### Linux
 
@@ -49,7 +53,7 @@ Extract the ZIP and copy the complete `Argitu.vst3` folder, including its Conten
 | Balance | Favours Dampen (negative) or Lift (positive). |
 | Tilt | Biases the correction towards lows or highs. |
 | Contour | Fixed bass-oriented tonal adjustment. |
-| Link / M/S | Shared or independent stereo and mid/side correction. |
+| Stereo link / M/S | Shared or independent stereo and mid/side correction. |
 | Mix | Scales the correction rather than mixing dry and processed signals. |
 | Output / Match | Output level; Match offsets the measured loudness difference. |
 | Sub, Mud, Box, Harsh, Sizzle | Region-specific Dampen sensitivity (60 Hz, 250 Hz, 900 Hz, 3.2 kHz, 8.5 kHz). |
@@ -57,6 +61,8 @@ Extract the ZIP and copy the complete `Argitu.vst3` folder, including its Conten
 | Delta | Monitor the difference between processed and dry signals. |
 | A/B | Compare two settings during an editing session. |
 | − / % / + | Decrease zoom, reset to 100%, or increase zoom (75–200%). |
+
+Click a slider track or drag horizontally to adjust it. Hold Shift for finer adjustment, or right-click or double-click a control to reset it to its default. Drag the zone sensitivity strips horizontally.
 
 Start with moderate Dampen and Lift, use Delta to check what the correction is doing, and compare with Bypass at matched loudness. Argitu is not a limiter.
 
@@ -80,7 +86,7 @@ cmake --build build --config Release --target Argitu --parallel
 
 macOS: install Xcode command-line tools, CMake, pkg-config and vcpkg. Use the same recursive SDK checkout and configure with the vcpkg toolchain, `-G Xcode`, `-DCMAKE_OSX_ARCHITECTURES=arm64` (or `x86_64`), `-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0` and `-DVCPKG_TARGET_TRIPLET=arm64-osx` (or `x64-osx`). The workflow builds and validates both architectures, then merges them with `lipo` and signs the result ad hoc.
 
-GitHub Actions runs the Linux DSP tests, builds the full Linux editor, builds Windows and macOS VST3 and runs the Steinberg validator before release packaging. The original automated DSP tests cover neutrality, Delta, bypass, sample-rate dependent latency, stereo linking, irregular buffers, extreme settings, and abrupt automation at 44.1, 48, 96 and 192 kHz.
+GitHub Actions runs the Linux DSP tests, builds and tests the full Linux editor, builds Windows and macOS VST3 and runs the Steinberg validator before release packaging. The original automated DSP tests cover neutrality, Delta, bypass, sample-rate dependent latency, stereo linking, irregular buffers, extreme settings, and abrupt automation at 44.1, 48, 96 and 192 kHz.
 
 The plugin reports 2048 samples of latency at 44.1/48 kHz, 4096 at 96 kHz and 8192 at 192 kHz. A DAW with plugin delay compensation is recommended.
 

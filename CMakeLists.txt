@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.25)
-project(Argitu VERSION 2.0.0 LANGUAGES C CXX)
+project(Argitu VERSION 2.0.1 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -29,6 +29,9 @@ set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
 set(SMTG_CREATE_BUNDLE_FOR_WINDOWS ON CACHE BOOL "" FORCE)
 set(SMTG_RUN_VST_VALIDATOR OFF CACHE BOOL "" FORCE)
 set(SMTG_CREATE_MODULE_INFO OFF CACHE BOOL "" FORCE)
+# Build one macOS architecture at a time, matching its static Cairo libraries.
+# GitHub Actions combines and signs the two slices after validation.
+set(SMTG_BUILD_UNIVERSAL_BINARY OFF CACHE BOOL "" FORCE)
 set(SDK_ROOT "${VST3_SDK_ROOT}")
 set(public_sdk_SOURCE_DIR "${SDK_ROOT}/public.sdk")
 list(APPEND CMAKE_MODULE_PATH "${SDK_ROOT}/cmake/modules")

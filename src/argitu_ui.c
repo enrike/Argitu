@@ -358,7 +358,7 @@ static void paint(Ui *u,cairo_t *c,int all) {
         }
         rule(c,24,531,936,531,LINE);
         col(c,hv==HIT_NONE?DIM:TXT,1);text(c,help,24,549,11,0,0);
-        col(c,DIM,1);text(c,"v2.0.2",936,549,10,0,1);
+        col(c,DIM,1);text(c,"v2.0.3",936,549,10,0,1);
     }
 }
 static void draw(Ui *u,int all) {

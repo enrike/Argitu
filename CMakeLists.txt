@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.25)
-project(Argitu VERSION 2.0.2 LANGUAGES C CXX)
+project(Argitu VERSION 2.0.3 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -64,7 +64,9 @@ elseif(APPLE)
   set(ARGITU_COCOA_LIBS PkgConfig::CAIRO "-framework Cocoa" "-framework CoreGraphics" "-framework CoreText" "-framework ApplicationServices" "-framework CoreFoundation")
   smtg_add_vst3plugin(Argitu vst3/argitu_vst3.cpp src/argitu_ui_macos.m)
   target_link_libraries(Argitu PRIVATE sdk argitu_dsp ${ARGITU_COCOA_LIBS})
-  target_compile_options(Argitu PRIVATE "$<$<COMPILE_LANGUAGE:OBJC>:-fno-objc-arc>")
+  # Preserve finite-value checks and precise DSP, as in Laino.
+  target_compile_options(argitu_dsp PRIVATE -fno-fast-math -ffp-contract=off)
+  target_compile_options(Argitu PRIVATE -fno-fast-math -ffp-contract=off "$<$<COMPILE_LANGUAGE:OBJC>:-fno-objc-arc>")
   smtg_target_set_bundle(Argitu BUNDLE_IDENTIFIER "net.ixi-audio.argitu" COMPANY_NAME "ixi audio")
   add_executable(argitu_macos_ui_smoke tests/macos_ui_smoke.m src/argitu_ui_macos.m)
   target_include_directories(argitu_macos_ui_smoke PRIVATE src)

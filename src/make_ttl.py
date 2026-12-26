@@ -78,7 +78,7 @@ plugin = PFX + f"""<{URI}>
   doap:name "Argitu — Adaptive Spectral EQ" ;
   doap:maintainer [ foaf:name "Enrique Hurtado" ] ;
   lv2:minorVersion 2 ;
-  lv2:microVersion 2 ;
+  lv2:microVersion 3 ;
   rdfs:comment "Adaptive spectral EQ that cleans resonances, mud, harshness and sibilance in mixing and mastering." ;
   lv2:optionalFeature lv2:hardRTCapable , urid:map ;
   ui:ui <{URI}#ui> ;

@@ -153,24 +153,17 @@ jobs:
           path: dist/
           if-no-files-found: error
   vst3-macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            arch: arm64
-            triplet: arm64-osx
-          - runner: macos-15-intel
-            arch: x86_64
-            triplet: x64-osx
-    runs-on: ${{ matrix.runner }}
+    # Same runner and Universal distribution as Laino. Cairo is static, so
+    # configure each architecture independently before combining the slices.
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     env:
       MACOSX_DEPLOYMENT_TARGET: '12.0'
     steps:
       - uses: actions/checkout@v4
       - name: Fetch pinned VST3 SDK
         run: git clone --depth 1 --branch v3.8.0_build_66 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git sdk
-      - name: Fetch vcpkg
+      - name: Fetch pinned vcpkg
         run: |
           git init "$RUNNER_TEMP/vcpkg"
           git -C "$RUNNER_TEMP/vcpkg" fetch --depth 1 https://github.com/microsoft/vcpkg.git 41536654189961b6bf8ff603207f7efc2cf98ca3
@@ -181,80 +174,74 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/argitu-vcpkg-cache
-          key: argitu-vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('vcpkg.json') }}-4153665
-          restore-keys: argitu-vcpkg-macos-${{ matrix.arch }}-
-      - name: Configure
+          key: argitu-vcpkg-macos-universal-intel-${{ hashFiles('vcpkg.json') }}-4153665
+          restore-keys: |
+            argitu-vcpkg-macos-universal-intel-
+            argitu-vcpkg-macos-x86_64-
+      - name: Configure Intel and Apple Silicon on the Intel runner
         env:
           VCPKG_BINARY_SOURCES: clear;files,${{ runner.temp }}/argitu-vcpkg-cache,readwrite
         run: |
+          test "$(uname -m)" = x86_64
           mkdir -p "$RUNNER_TEMP/argitu-vcpkg-cache"
           command -v pkg-config >/dev/null || brew install pkgconf
-          cmake -S . -B build -G Xcode \
-            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
-            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
-            -DVST3_SDK_ROOT="$PWD/sdk" \
-            -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" \
-            -DVCPKG_INSTALLED_DIR="$PWD/build/vcpkg_installed" \
-            -DVCPKG_TARGET_TRIPLET=${{ matrix.triplet }}
+          for arch in x86_64 arm64; do
+            if [ "$arch" = x86_64 ]; then triplet=x64-osx; else triplet=arm64-osx; fi
+            cmake -S . -B "build-$arch" -G Xcode \
+              -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+              -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
+              -DSMTG_BUILD_UNIVERSAL_BINARY=OFF -DVST3_SDK_ROOT="$PWD/sdk" \
+              -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" \
+              -DVCPKG_INSTALLED_DIR="$PWD/build-$arch/vcpkg_installed" \
+              -DVCPKG_HOST_TRIPLET=x64-osx -DVCPKG_TARGET_TRIPLET="$triplet" || exit 1
+            lipo "$PWD/build-$arch/vcpkg_installed/$triplet/lib/libcairo.a" -verify_arch "$arch"
+          done
       - name: Save dependency cache
         if: steps.cache-vcpkg.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/argitu-vcpkg-cache
-          key: argitu-vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('vcpkg.json') }}-4153665
-      - name: Build native VST3 and editor smoke test
-        run: cmake --build build --config Release --target Argitu argitu_macos_ui_smoke validator --parallel 3
-      - name: Validate native VST3
+          key: argitu-vcpkg-macos-universal-intel-${{ hashFiles('vcpkg.json') }}-4153665
+      - name: Build Intel and Apple Silicon VST3
         run: |
-          bundle="$(find build -type d -name Argitu.vst3 -print -quit)"
-          test -n "$bundle" && test -f "$bundle/Contents/MacOS/Argitu"
-          codesign --force --sign - "$bundle"
-          validator="$(find build -type f -name validator -perm -111 -print -quit)"
-          smoke="$(find build -type f -name argitu_macos_ui_smoke -perm -111 -print -quit)"
-          test -n "$validator" && test -n "$smoke"
-          "$smoke"
-          "$validator" "$bundle"
-          otool -L "$bundle/Contents/MacOS/Argitu"
-          # A standalone bundle must not require Homebrew or runner-local dylibs.
-          if otool -L "$bundle/Contents/MacOS/Argitu" | tail -n +2 | grep -Ev '^[[:space:]]+(/usr/lib/|/System/Library/)'; then
-            echo "Unexpected non-system dynamic dependency"; exit 1
-          fi
+          cmake --build build-x86_64 --config Release --target Argitu argitu_macos_ui_smoke validator --parallel 5
+          cmake --build build-arm64 --config Release --target Argitu --parallel 5
+      - name: Check both architectures, validate native host and package
+        run: |
+          intel="$(find build-x86_64 -type d -name Argitu.vst3 -print -quit)"
+          arm="$(find build-arm64 -type d -name Argitu.vst3 -print -quit)"
+          validator="$(find build-x86_64 -type f -name validator -perm -111 -print -quit)"
+          smoke="$(find build-x86_64 -type f -name argitu_macos_ui_smoke -perm -111 -print -quit)"
+          test -n "$intel" && test -n "$arm" && test -n "$validator" && test -n "$smoke"
+          lipo "$intel/Contents/MacOS/Argitu" -verify_arch x86_64
+          lipo "$arm/Contents/MacOS/Argitu" -verify_arch arm64
           mkdir -p dist
-          ditto "$bundle" dist/Argitu.vst3
+          ditto "$intel" dist/Argitu.vst3
+          binary="dist/Argitu.vst3/Contents/MacOS/Argitu"
+          lipo -create "$intel/Contents/MacOS/Argitu" "$arm/Contents/MacOS/Argitu" -output "$binary.universal"
+          mv "$binary.universal" "$binary"
+          chmod +x "$binary"
+          lipo "$binary" -verify_arch x86_64 arm64
+          lipo -archs "$binary"
+          codesign --force --sign - dist/Argitu.vst3
+          codesign --verify --strict --verbose=2 dist/Argitu.vst3
+          "$validator" dist/Argitu.vst3
+          "$smoke"
+          for arch in x86_64 arm64; do
+            otool -arch "$arch" -L "$binary"
+            if otool -arch "$arch" -L "$binary" | tail -n +2 | grep -Ev '^[[:space:]]+(/usr/lib/|/System/Library/)'; then
+              echo "Unexpected non-system dynamic dependency for $arch"; exit 1
+            fi
+          done
           cp -r LICENSE README.md THIRD_PARTY.md assets dist/
           cp sdk/LICENSE.txt dist/VST3-SDK-LICENSE.txt
           mkdir -p dist/dependency-licenses
-          for license in build/vcpkg_installed/${{ matrix.triplet }}/share/*/copyright; do
-            test -f "$license" || continue
-            cp "$license" "dist/dependency-licenses/$(basename "$(dirname "$license")").txt"
+          for libdir in build-x86_64/vcpkg_installed/x64-osx/share build-arm64/vcpkg_installed/arm64-osx/share; do
+            for license in "$libdir"/*/copyright; do
+              test -f "$license" || continue
+              cp "$license" "dist/dependency-licenses/$(basename "$(dirname "$license")").txt"
+            done
           done
-          ditto -c -k --sequesterRsrc --keepParent dist "macos-${{ matrix.arch }}.zip"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-slice-${{ matrix.arch }}
-          path: macos-${{ matrix.arch }}.zip
-          if-no-files-found: error
-  macos-universal:
-    needs: vst3-macos
-    runs-on: macos-15
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: macos-slice-*
-          path: slices
-      - name: Merge Intel and Apple Silicon binaries
-        run: |
-          mkdir -p arm intel
-          ditto -x -k slices/macos-slice-arm64/macos-arm64.zip arm
-          ditto -x -k slices/macos-slice-x86_64/macos-x86_64.zip intel
-          ditto arm/dist dist
-          lipo -create arm/dist/Argitu.vst3/Contents/MacOS/Argitu intel/dist/Argitu.vst3/Contents/MacOS/Argitu \
-            -output dist/Argitu.vst3/Contents/MacOS/Argitu
-          lipo -verify_arch arm64 x86_64 dist/Argitu.vst3/Contents/MacOS/Argitu
-          chmod +x dist/Argitu.vst3/Contents/MacOS/Argitu
-          codesign --force --sign - dist/Argitu.vst3
-          codesign --verify --strict --verbose=2 dist/Argitu.vst3
-          ditto intel/dist/dependency-licenses dist/dependency-licenses
           (cd dist && ditto -c -k --sequesterRsrc . ../Argitu-VST3-macOS-Universal.zip)
       - uses: actions/upload-artifact@v4
         with:
@@ -263,7 +250,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: [lv2-linux, vst3-linux, vst3-windows]
-    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-v2.0.2]')))
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-v2.0.3]')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -280,15 +267,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.2' }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.3' }}
           TARGET: ${{ github.sha }}
         run: |
           for name in Argitu-LV2-Linux-x64 Argitu-VST3-Linux-x64 Argitu-VST3-Windows-x64; do
             (cd "packages/$name" && zip -r "../../$name.zip" .)
           done
-          gh release create "$TAG" Argitu-LV2-Linux-x64.zip Argitu-VST3-Linux-x64.zip Argitu-VST3-Windows-x64.zip --target "$TARGET" --title "Argitu $TAG" --notes "Adds native Linux VST3 with the same spectral engine and interface, retaining existing plugin identifiers. Includes Linux LV2/VST3 and Windows VST3. See README for installation and known limitations."
+          gh release create "$TAG" Argitu-LV2-Linux-x64.zip Argitu-VST3-Linux-x64.zip Argitu-VST3-Windows-x64.zip --target "$TARGET" --title "Argitu $TAG" --notes "Cross-platform build update with the same spectral engine, interface and plugin identifiers. Includes Linux LV2/VST3 and Windows VST3. See README for installation and known limitations."
   publish-macos:
-    needs: [macos-universal, publish]
+    needs: [vst3-macos, publish]
     if: github.event_name == 'push' && needs.publish.result == 'success'
     runs-on: ubuntu-latest
     permissions:
@@ -301,7 +288,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.2' }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v2.0.3' }}
         run: |
           gh release upload "$TAG" Argitu-VST3-macOS-Universal.zip
-          gh release edit "$TAG" --notes "Adds native Linux VST3 with the same spectral engine and interface, retaining existing plugin identifiers. Includes Linux LV2/VST3, Windows VST3 and macOS Universal VST3 (ad-hoc signed, not notarized). See README for installation and known limitations."
+          gh release edit "$TAG" --notes "Cross-platform build update with the same spectral engine, interface and plugin identifiers. Includes Linux LV2/VST3, Windows VST3 and macOS 12+ Universal VST3 (ad-hoc signed, not notarized; Intel tested, Apple Silicon cross-compiled). See README for installation and known limitations."

@@ -21,7 +21,7 @@ Argitu is an adaptive spectral equalizer that continuously analyses the incoming
 
 See [GitHub Releases](https://github.com/enrike/Argitu/releases) for published builds. The targets are Linux x86-64 (LV2 and VST3), Windows x64 (VST3) and macOS (Universal VST3 for Intel and Apple Silicon). The native editors share the same Cairo renderer and controls. Testing in VST3-compatible DAWs is still pending. On Linux, the VST3 editor uses X11 (including XWayland when supported by the host). The ten factory presets are included in LV2; VST3 factory presets are not yet provided.
 
-The old 0.1 prototype is retired. Argitu 2 introduced new plugin identifiers; sessions using that earlier prototype will not automatically migrate. The 2.0.1 interface update and 2.0.2 Linux VST3 port retain the 2.0.0 plugin identifiers and DSP parameters. LV2 and VST3 are separate plugin formats; a saved LV2 instance will not automatically switch to VST3.
+The old 0.1 prototype is retired. Argitu 2 introduced new plugin identifiers; sessions using that earlier prototype will not automatically migrate. The 2.0.1 interface update, 2.0.2 Linux VST3 port and 2.0.3 macOS build update retain the 2.0.0 plugin identifiers and DSP parameters. LV2 and VST3 are separate plugin formats; a saved LV2 instance will not automatically switch to VST3.
 
 ### Linux
 
@@ -101,7 +101,9 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVST3_SDK_ROOT="$PWD/sdk"
 cmake --build build --config Release --target Argitu --parallel
 ```
 
-macOS: install Xcode command-line tools, CMake, pkg-config and vcpkg. Use the same recursive SDK checkout and configure with the vcpkg toolchain, `-G Xcode`, `-DCMAKE_OSX_ARCHITECTURES=arm64` (or `x86_64`), `-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0` and `-DVCPKG_TARGET_TRIPLET=arm64-osx` (or `x64-osx`). The workflow builds and validates both architectures, then merges them with `lipo` and signs the result ad hoc.
+macOS: install Xcode command-line tools, CMake, pkg-config and vcpkg. Use the same recursive SDK checkout and configure with the vcpkg toolchain, `-G Xcode`, `-DCMAKE_OSX_ARCHITECTURES=arm64` (or `x86_64`), `-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0` and `-DVCPKG_TARGET_TRIPLET=arm64-osx` (or `x64-osx`). The workflow builds both architectures on a single Intel runner (as in Laino), using matching static Cairo libraries. It merges them with `lipo`, checks both Mach-O architectures and their dynamic dependencies, signs ad hoc, and runs the validator and Cocoa editor test on Intel. The Apple Silicon slice is cross-compiled, not executed on Apple Silicon hardware.
+
+The [shared ixi-audio plugin build conventions](docs/IXI-PLUGIN-BUILDS.md) apply to Argitu and Laino.
 
 GitHub Actions runs the Linux DSP tests, builds and tests the full Linux editor, builds Linux, Windows and macOS VST3 and runs the Steinberg validator before release packaging. The original automated DSP tests cover neutrality, Delta, bypass, sample-rate dependent latency, stereo linking, irregular buffers, extreme settings, and abrupt automation at 44.1, 48, 96 and 192 kHz.
 

@@ -419,7 +419,7 @@ public:
 
 BEGIN_FACTORY_DEF("Enrique Hurtado","https://www.ixi-audio.net/","")
  DEF_CLASS2(INLINE_UID_FROM_FUID(processorUID),PClassInfo::kManyInstances,
-  kVstAudioEffectClass,"Argitu",Vst::kDistributable,"Fx|EQ","2.0.2",kVstVersionString,Processor::createInstance)
+  kVstAudioEffectClass,"Argitu",Vst::kDistributable,"Fx|EQ","2.0.3",kVstVersionString,Processor::createInstance)
  DEF_CLASS2(INLINE_UID_FROM_FUID(controllerUID),PClassInfo::kManyInstances,
-  kVstComponentControllerClass,"Argitu Controller",0,"","2.0.2",kVstVersionString,Controller::createInstance)
+  kVstComponentControllerClass,"Argitu Controller",0,"","2.0.3",kVstVersionString,Controller::createInstance)
 END_FACTORY

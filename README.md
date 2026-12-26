@@ -2,7 +2,7 @@
 
 **Adaptive spectral EQ for mixing and mastering.**
 
-Argitu is a stereo audio effect by Enrique Hurtado. It continuously analyses the incoming spectrum and applies a frequency-dependent correction to reduce resonances, muddiness, harshness and sibilance, or lift quieter spectral regions. This version is based on the complete Aire 2 engine, not the earlier Aire prototype.
+Argitu is a stereo audio effect. It continuously analyses the incoming spectrum and applies a frequency-dependent correction to reduce resonances, muddiness, harshness and sibilance, or lift quieter spectral regions. This version is based on the complete Aire 2 engine, not the earlier Aire prototype.
 
 ## Features
 
@@ -80,6 +80,6 @@ The plugin reports 2048 samples of latency at 44.1/48 kHz, 4096 at 96 kHz and 81
 
 ## License
 
-Copyright © 2026 Enrique Hurtado. Argitu source code is licensed under the [GNU General Public License v3.0 only](LICENSE). See [third-party notices](THIRD_PARTY.md) for bundled headers and build dependencies.
+Argitu source code is licensed under the [GNU General Public License v3.0 only](LICENSE). See [third-party notices](THIRD_PARTY.md) for bundled headers and build dependencies.
 
 [ixi audio](https://www.ixi-audio.net/)

@@ -17,9 +17,23 @@ Argitu uses a shared portable C++ DSP core with a C LV2 wrapper and a VST3 adapt
 - Built-in latency reporting for host compensation.
 - Compact DSP implementation with no external DSP library dependencies.
 
+## Downloads
+
+Prebuilt plugins are available on the [Releases page](https://github.com/enrike/Argitu/releases/latest), without a GitHub account.
+
+- [Linux LV2 (x64)](https://github.com/enrike/Argitu/releases/latest/download/Argitu-LV2-Linux-x64.zip)
+- [Windows VST3 (x64)](https://github.com/enrike/Argitu/releases/latest/download/Argitu-VST3-Windows-x64.zip)
+
 ## Installation (Linux LV2)
 
-Clone this repository and compile the LV2 plugin. On Debian/Ubuntu, install the C/C++ toolchain if necessary:
+Download and extract the Linux ZIP. From the extracted folder, copy the complete bundle:
+
+```sh
+mkdir -p ~/.lv2
+cp -r Argitu.lv2 ~/.lv2/
+```
+
+Alternatively, clone this repository and compile the LV2 plugin. On Debian/Ubuntu, install the C/C++ toolchain if necessary:
 
 ```sh
 sudo apt install build-essential
@@ -34,7 +48,7 @@ Open your LV2-compatible host (such as Ardour or REAPER with LV2 support), refre
 
 ## Windows VST3 (x64)
 
-Download the VST3 artifact from a successful [GitHub Actions build](https://github.com/enrike/Argitu/actions), unzip it, and copy the entire `Argitu.vst3` bundle to a VST3 folder scanned by your DAW, for example:
+Download the Windows ZIP from [Releases](https://github.com/enrike/Argitu/releases/latest), unzip it, and copy the entire `Argitu.vst3` bundle to a VST3 folder scanned by your DAW, for example:
 
 ```text
 C:\Program Files\Common Files\VST3\Argitu.vst3
@@ -90,9 +104,13 @@ The included tests check LV2 loading, port count, latency, finite output, stereo
 
 ## Status
 
-Version 0.1. The included LV2 tests pass. VST3 prebuilt binaries are published as workflow artifacts only when the SDK validator succeeds; compatibility with individual DAWs still requires listening and host tests.
+Version 0.1. The included LV2 tests pass. Tagged releases include Linux LV2 and Windows VST3 builds only when the LV2 tests and VST3 SDK validator succeed; compatibility with individual DAWs still requires listening and host tests.
 
 The project was previously named Aire. The LV2 URI and several port symbols have changed; existing sessions using Aire will need to load Argitu and reconfigure the effect.
+
+## Release builds
+
+Regular pushes run the builds and tests. To publish a new release, push a version tag (for example `v0.2.0`); the workflow packages both successful builds, including license files, and publishes them to GitHub Releases. Source code is available at the same tag. The VST3 dependency is the [Steinberg SDK 3.8.0](https://github.com/steinbergmedia/vst3sdk/tree/v3.8.0_build_66).
 
 ## License
 

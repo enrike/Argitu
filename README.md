@@ -4,7 +4,7 @@ Argitu is an experimental adaptive spectral equalizer for stereo audio, intended
 
 The name *Argitu* means “to clarify” or “to illuminate” in Basque.
 
-Argitu is implemented in C and currently available as an LV2 plugin for Linux. It uses the host's generic plugin interface.
+Argitu uses a shared portable C++ DSP core with a C LV2 wrapper and a VST3 adapter. Both use the host's generic plugin interface. The LV2 format is tested on Linux; the Windows x64 VST3 build and SDK validation are automated in GitHub Actions.
 
 ## Features
 
@@ -15,9 +15,9 @@ Argitu is implemented in C and currently available as an LV2 plugin for Linux. I
 - Built-in latency reporting for host compensation.
 - Compact DSP implementation with no external DSP library dependencies.
 
-## Installation
+## Installation (Linux LV2)
 
-Clone this repository and compile the LV2 plugin. On Debian/Ubuntu, install GCC if necessary:
+Clone this repository and compile the LV2 plugin. On Debian/Ubuntu, install the C/C++ toolchain if necessary:
 
 ```sh
 sudo apt install build-essential
@@ -29,6 +29,26 @@ cp -r Argitu.lv2 ~/.lv2/
 ```
 
 Open your LV2-compatible host (such as Ardour or REAPER with LV2 support), refresh its plugin list and look for **Argitu — Adaptive Spectral EQ**.
+
+## Windows VST3 (x64)
+
+Download the VST3 artifact from a successful [GitHub Actions build](https://github.com/enrike/Argitu/actions), unzip it, and copy the entire `Argitu.vst3` bundle to a VST3 folder scanned by your DAW, for example:
+
+```text
+C:\Program Files\Common Files\VST3\Argitu.vst3
+```
+
+This system-wide directory may require administrator privileges. Hosts that support per-user VST3 installation can use their user VST3 folder instead. Refresh the plug-in scan and look for **Argitu**. Use the DAW's generic parameter interface; the first VST3 version has no custom GUI.
+
+To build it locally, install Visual Studio 2022 with the Desktop development with C++ workload, CMake 3.25+, and Git. From the repository directory in PowerShell:
+
+```powershell
+git clone --depth 1 --branch v3.8.0_build_66 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git sdk
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVST3_SDK_ROOT="$PWD/sdk"
+cmake --build build --config Release --target Argitu --parallel
+```
+
+The VST3 adapter supports stereo 32-bit floating-point audio, the same ten DSP controls and an additional host bypass parameter. It reports 2048 samples of latency, supports automation and saves parameter state in DAW sessions. The FFT uses the same DSP as LV2; automation is evaluated at spectral frame boundaries. The SDK is separately MIT-licensed.
 
 ## Controls
 
@@ -68,7 +88,7 @@ The included tests check LV2 loading, port count, latency, finite output, stereo
 
 ## Status
 
-Version 0.1. The included automated tests pass, but the plugin has not been comprehensively validated across DAWs or audio material.
+Version 0.1. The included LV2 tests pass. VST3 prebuilt binaries are published as workflow artifacts only when the SDK validator succeeds; compatibility with individual DAWs still requires listening and host tests.
 
 The project was previously named Aire. The LV2 URI and several port symbols have changed; existing sessions using Aire will need to load Argitu and reconfigure the effect.
 

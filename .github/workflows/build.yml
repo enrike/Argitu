@@ -1,0 +1,56 @@
+name: Build and test Argitu
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lv2-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y build-essential liblilv-0-0 python3-numpy
+      - run: sh build.sh && /usr/bin/python3 test.py
+      - name: Package LV2 with license
+        run: |
+          mkdir -p dist
+          cp -r Argitu.lv2 LICENSE README.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Argitu-LV2-Linux-x64
+          path: dist/
+          if-no-files-found: error
+  vst3-windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned VST3 SDK
+        run: git clone --depth 1 --branch v3.8.0_build_66 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git sdk
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVST3_SDK_ROOT="${{ github.workspace }}/sdk"
+      - name: Build VST3
+        run: cmake --build build --config Release --target Argitu --parallel
+      - name: Validate VST3 and package
+        shell: pwsh
+        run: |
+          $bundle = Get-ChildItem build -Recurse -Directory -Filter Argitu.vst3 | Where-Object { Test-Path (Join-Path $_.FullName 'Contents/x86_64-win/Argitu.vst3') } | Select-Object -First 1
+          if (-not $bundle) { throw 'Windows x64 VST3 bundle not found' }
+          $validator = Get-ChildItem build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          if (-not $validator) {
+            cmake --build build --config Release --target validator --parallel
+            if ($LASTEXITCODE -ne 0) { throw 'Validator build failed' }
+            $validator = Get-ChildItem build -Recurse -File -Filter validator.exe | Select-Object -First 1
+          }
+          if (-not $validator) { throw 'SDK validator not found' }
+          & $validator.FullName $bundle.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'VST3 validator failed' }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item $bundle.FullName dist -Recurse
+          Copy-Item LICENSE,README.md dist/
+          Copy-Item sdk/LICENSE.txt dist/VST3-SDK-LICENSE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Argitu-VST3-Windows-x64
+          path: dist/
+          if-no-files-found: error

@@ -15,7 +15,7 @@ Argitu is an adaptive spectral equalizer that continuously analyses the incoming
 
 ## Downloads
 
-See [GitHub Releases](https://github.com/enrike/Argitu/releases) for published builds. The targets are Linux x86-64 (LV2) and Windows x64 (VST3). The Windows native editor shares the Linux editor's Cairo renderer and controls; validation in Windows DAWs is still pending. The ten factory presets are included in LV2; VST3 factory presets are not yet provided.
+See [GitHub Releases](https://github.com/enrike/Argitu/releases) for published builds. The targets are Linux x86-64 (LV2), Windows x64 (VST3) and macOS (Universal VST3 for Intel and Apple Silicon). The native editors share the same Cairo renderer and controls. Testing in Windows and macOS DAWs is still pending. The ten factory presets are included in LV2; VST3 factory presets are not yet provided.
 
 The old 0.1 prototype is retired. Argitu 2 uses new plugin identifiers; existing sessions using earlier versions will not automatically migrate.
 
@@ -29,6 +29,10 @@ cp -r Argitu.lv2 ~/.lv2/
 ```
 
 Restart or rescan your DAW. The plugin requires X11 and Cairo for its native editor and is stereo only.
+
+### macOS
+
+Extract the Universal ZIP and copy the entire `Argitu.vst3` bundle to `~/Library/Audio/Plug-Ins/VST3/` (or `/Library/Audio/Plug-Ins/VST3/` for all users). Restart or rescan your VST3-compatible DAW. The initial target is macOS 12 or later; the build is ad-hoc signed, not Apple-notarized, so macOS may require user approval before loading it. Logic Pro requires an AU version, which is not currently provided.
 
 ### Windows
 
@@ -74,7 +78,9 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVST3_SDK_ROOT="$PWD/sdk"
 cmake --build build --config Release --target Argitu --parallel
 ```
 
-GitHub Actions runs the Linux DSP tests, builds the full Linux editor, builds Windows VST3 and runs the Steinberg validator before release packaging. The original automated DSP tests cover neutrality, Delta, bypass, sample-rate dependent latency, stereo linking, irregular buffers, extreme settings, and abrupt automation at 44.1, 48, 96 and 192 kHz.
+macOS: install Xcode command-line tools, CMake, pkg-config and vcpkg. Use the same recursive SDK checkout and configure with the vcpkg toolchain, `-G Xcode`, `-DCMAKE_OSX_ARCHITECTURES=arm64` (or `x86_64`), `-DCMAKE_OSX_DEPLOYMENT_TARGET=12.0` and `-DVCPKG_TARGET_TRIPLET=arm64-osx` (or `x64-osx`). The workflow builds and validates both architectures, then merges them with `lipo` and signs the result ad hoc.
+
+GitHub Actions runs the Linux DSP tests, builds the full Linux editor, builds Windows and macOS VST3 and runs the Steinberg validator before release packaging. The original automated DSP tests cover neutrality, Delta, bypass, sample-rate dependent latency, stereo linking, irregular buffers, extreme settings, and abrupt automation at 44.1, 48, 96 and 192 kHz.
 
 The plugin reports 2048 samples of latency at 44.1/48 kHz, 4096 at 96 kHz and 8192 at 192 kHz. A DAW with plugin delay compensation is recommended.
 

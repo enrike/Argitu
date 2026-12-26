@@ -181,7 +181,11 @@ public:
  explicit Editor(Controller* c):controller_(c){controller_->addRef();setRect(ViewRect(0,0,960,560));}
  ~Editor() override {if(ui_)removed();controller_->release();}
  tresult PLUGIN_API isPlatformTypeSupported(FIDString type) override {
+  #if defined(__APPLE__)
+  return type&&!std::strcmp(type,kPlatformTypeNSView)?kResultTrue:kResultFalse;
+#else
   return type&&!std::strcmp(type,kPlatformTypeHWND)?kResultTrue:kResultFalse;
+#endif
  }
  tresult PLUGIN_API attached(void* parent,FIDString type) override {
   if(ui_||!parent||isPlatformTypeSupported(type)!=kResultTrue)return kResultFalse;

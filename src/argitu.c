@@ -115,7 +115,8 @@ static int build_map(Aire *a, int r) {
         for (int k = 0; k < c; k++) all[used + (size_t)k] = (float)(tmp[lo + k] * share * norm);
         map->first[b] = lo; map->count[b] = c; used += (size_t)c;
     }
-    free(tmp); map->w = all; return all != NULL;
+    /* At very low sample rates a resolution can have no audible bands. */
+    free(tmp); map->w = all; return 1;
 }
 
 static double k_weight_db(double f) {                  /* ponderacion K (BS.1770) en forma analogica */
@@ -134,7 +135,8 @@ static void cleanup(LV2_Handle h) {
 
 static LV2_Handle instantiate(const LV2_Descriptor *d, double rate, const char *path, const LV2_Feature *const *feat) {
     (void)d; (void)path;
-    if (!(rate >= 8000 && rate <= 800000)) return NULL;
+    /* Accept unusual host probe rates too; FFT sizes remain bounded. */
+    if (!(rate >= 1000 && rate <= 2000000)) return NULL;
     Aire *a = calloc(1, sizeof *a); if (!a) return NULL;
     for (int i = 0; feat && feat[i]; i++)
         if (!strcmp(feat[i]->URI, LV2_URID__map)) {
@@ -233,7 +235,9 @@ static void analyse(Aire *a, int ms) {
         fft_run(&a->fft_res[r], re, im);
         const BandMap *map = &a->map[r];
         for (int b = 0; b < a->K; b++) {
-            const float *q = map->w + map->start[b]; const int k0 = map->first[b], c = map->count[b]; float pa = 0, pb = 0;
+            const int k0 = map->first[b], c = map->count[b];
+            if (!c) continue;
+            const float *q = map->w + map->start[b]; float pa = 0, pb = 0;
             for (int i = 0; i < c; i++) {      /* dos senales reales en una FFT compleja */
                 int k = k0 + i, j = n - k;
                 float ar = re[k] + re[j], ai = im[k] - im[j], br = im[k] + im[j], bi = re[j] - re[k];

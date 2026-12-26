@@ -21,7 +21,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ## Build dependencies
 
 - VST3 SDK 3.8.0: https://github.com/steinbergmedia/vst3sdk (SDK license, supplied in Windows packages).
-- Cairo: https://www.cairographics.org/ (LGPL-2.1 / MPL-1.1); Windows packages dynamically link Cairo and contain vcpkg dependency copyright notices.
+- Cairo: https://www.cairographics.org/ (LGPL-2.1 / MPL-1.1); Windows packages dynamically link Cairo; macOS packages use static Cairo and dependencies built with vcpkg. Both include dependency copyright notices. The complete Argitu source and exact macOS dependency build recipe are supplied in this repository; the vcpkg ports and upstream source archives can be retrieved using the pinned vcpkg commit in the workflow. The LGPL option permits relinking the plugin from source with modified Cairo.
 - X11: system library used by the Linux editor.
 
 Cairo and its Windows dependencies are obtained via the vcpkg manifest and can be rebuilt using the instructions in README.

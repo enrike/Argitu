@@ -7,6 +7,10 @@
 #include <windowsx.h>
 #define ShiftMask 1
 #define ControlMask 2
+#elif defined(__APPLE__)
+#import <Cocoa/Cocoa.h>
+#define ShiftMask 1
+#define ControlMask 2
 #else
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -63,6 +67,8 @@ typedef struct {
     LV2_URID ev_transfer, a_vector;
 #if defined(_WIN32)
     HWND win; void (*poll)(void *); void *poll_context;
+#elif defined(__APPLE__)
+    NSView *win; NSTimer *timer; double pixel_scale; void (*poll)(void *); void *poll_context;
 #else
     Display *dpy; Window win;
 #endif
@@ -110,7 +116,7 @@ static int hit_port(int h) {
 
 /* Si el anfitrion destruye su ventana antes que la nuestra, X11 responde con un error que por defecto
  * termina el proceso entero, DAW incluido. Se ignoran solo los errores de nuestra propia conexion. */
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
 static Display *guarded; static int (*old_handler)(Display *, XErrorEvent *);
 static int on_error(Display *d, XErrorEvent *e) { return d == guarded || !old_handler ? 0 : old_handler(d, e); }
 static void guard(Display *d)   { guarded = d; old_handler = XSetErrorHandler(on_error); }
@@ -234,7 +240,7 @@ static void live_clip(const Ui *u, cairo_t *c) {
     cairo_rectangle(c, GX - 2, GY - 2, W - GX, GH + 4); cairo_rectangle(c, 856, KY - 28, 92, 26); cairo_restore(c); cairo_clip(c);
 }
 static void draw(Ui *u, int all) {
-    #if defined(_WIN32)
+    #if defined(_WIN32) || defined(__APPLE__)
     if (!u->back) return;
 #else
     if (!u->surf || !u->back) return;
@@ -289,6 +295,8 @@ static void draw(Ui *u, int all) {
     cairo_destroy(c); cairo_surface_flush(u->back);
 #if defined(_WIN32)
     InvalidateRect(u->win, NULL, FALSE);
+#elif defined(__APPLE__)
+    [u->win setNeedsDisplay:YES];
 #else
     guard(u->dpy); c = cairo_create(u->surf); if (!all) live_clip(u, c);
     cairo_set_operator(c, CAIRO_OPERATOR_SOURCE); cairo_set_source_surface(c, u->back, 0, 0); cairo_paint(c); cairo_destroy(c);
@@ -322,7 +330,7 @@ static int pick(const Ui *u, double x, double y) {
 }
 static void copy_slot(Ui *u, float *dst, const float *src) { (void)u; memcpy(dst, src, sizeof(float) * P_COUNT); }
 static int in_slot(int p) { return p >= P_RECOVER && p <= P_SIZZLE && p != P_DELTA && p != P_LATENCY && p != P_ENABLED; }
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
 static void set_hints(Ui *u, int w, int h) {
     /* Sin PMinSize a proposito: Ardour fija ese minimo al mostrar la ventana y despues ignora ui:resize. */
     XSizeHints sh = { .flags = PBaseSize | PSize, .base_width = w, .base_height = h, .width = w, .height = h };
@@ -330,7 +338,7 @@ static void set_hints(Ui *u, int w, int h) {
 }
 #endif
 static void set_size(Ui *u, int w, int h) {
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
     guard(u->dpy); set_hints(u, w, h); XResizeWindow(u->dpy, u->win, (unsigned)w, (unsigned)h); unguard(u->dpy);
 #endif
     if (u->resize && u->resize->ui_resize) u->resize->ui_resize(u->resize->handle, w, h);
@@ -396,13 +404,25 @@ static void motion(Ui *u, double x, double y, unsigned mod) {
 }
 
 static void configure(Ui *u, int w, int h) {
-    if (w < 1 || h < 1 || (w == u->pw && h == u->ph)) return;
+    if (w < 1 || h < 1) return;
+#if defined(__APPLE__)
+    const double scale = fmax(1.0, [[u->win window] backingScaleFactor]);
+    if (w == u->pw && h == u->ph && scale == u->pixel_scale) return;
+    u->pixel_scale = scale;
+#else
+    if (w == u->pw && h == u->ph) return;
+#endif
     u->pw = w; u->ph = h;
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
     if (u->surf) cairo_xlib_surface_set_size(u->surf, w, h);
 #endif
     if (u->back) cairo_surface_destroy(u->back);
+#if defined(__APPLE__)
+    u->back = cairo_image_surface_create(CAIRO_FORMAT_RGB24, (int)ceil(w * u->pixel_scale), (int)ceil(h * u->pixel_scale));
+    cairo_surface_set_device_scale(u->back, u->pixel_scale, u->pixel_scale);
+#else
     u->back = cairo_image_surface_create(CAIRO_FORMAT_RGB24, w, h);
+#endif
     u->sc = fmin((double)w / W, (double)h / H); if (u->requested_zoom > 0) u->sc = fmin(u->sc, u->requested_zoom * .01); u->ox = (w - W * u->sc) / 2; u->oy = (h - H * u->sc) / 2; u->zoom = (int)(u->sc * 100 + .5); u->dirty = 1;
 }
 
@@ -412,7 +432,7 @@ static int redraw(Ui *u) {
     if (u->dirty) { const int all = u->dirty & 1; u->dirty = 0; draw(u, all); }
     return 0;
 }
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
 static int idle(LV2UI_Handle h) {
     Ui *u = h; XEvent e;
     while (XPending(u->dpy)) {
@@ -459,7 +479,7 @@ static void port_event(LV2UI_Handle h, uint32_t port, uint32_t size, uint32_t fo
     }
 }
 
-#if !defined(_WIN32)
+#if !defined(_WIN32) && !defined(__APPLE__)
 static void cleanup(LV2UI_Handle h) {
     Ui *u = h; guard(u->dpy);
     if (u->back) cairo_surface_destroy(u->back);
@@ -500,7 +520,7 @@ static const void *extension_data(const char *uri) { return strcmp(uri, LV2_UI__
 static const LV2UI_Descriptor descriptor = { ARGITU_UI_URI, instantiate, cleanup, port_event, extension_data };
 LV2_SYMBOL_EXPORT const LV2UI_Descriptor *lv2ui_descriptor(uint32_t i) { return i ? NULL : &descriptor; }
 
-#else
+#elif defined(_WIN32)
 
 /* Win32 child widget for the VST3 controller, sharing the LV2 drawing and controls. */
 static const wchar_t *window_class = L"ixi.Argitu.View.v2";
@@ -597,5 +617,193 @@ void argitu_ui_set_poll(void *handle,void (*poll)(void *),void *context) {
 }
 void argitu_ui_wheel(void *handle,float distance) {
     Ui *u=handle;if(u&&distance!=0)press(u,u->mx,u->my,distance>0?4:5,modifiers());
+}
+#elif defined(__APPLE__)
+
+/* Cocoa NSView backend. The shared Cairo renderer draws at Retina backing
+ * resolution, while controls and host resize requests use logical points. */
+static unsigned cocoa_modifiers(NSEvent *event) {
+    NSEventModifierFlags f = [event modifierFlags];
+    return ((f & NSEventModifierFlagShift) ? ShiftMask : 0) |
+           ((f & NSEventModifierFlagControl) ? ControlMask : 0);
+}
+
+@interface ArgituNativeViewV2 : NSView {
+    Ui *argitu;
+    NSTrackingArea *tracking;
+}
+- (id)initWithFrame:(NSRect)frame engine:(Ui *)engine;
+- (void)detachEngine;
+- (void)tick:(NSTimer *)timer;
+@end
+
+@implementation ArgituNativeViewV2
+- (id)initWithFrame:(NSRect)frame engine:(Ui *)engine {
+    self = [super initWithFrame:frame];
+    if (self) { argitu = engine; tracking = nil; }
+    return self;
+}
+- (BOOL)isFlipped { return YES; }
+- (BOOL)isOpaque { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { (void)event; return YES; }
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    if (tracking) { [self removeTrackingArea:tracking]; [tracking release]; }
+    tracking = [[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved |
+                NSTrackingActiveAlways | NSTrackingInVisibleRect
+        owner:self userInfo:nil];
+    [self addTrackingArea:tracking];
+}
+- (void)dealloc {
+    if (tracking) { [self removeTrackingArea:tracking]; [tracking release]; }
+    [super dealloc];
+}
+- (void)setFrameSize:(NSSize)size {
+    [super setFrameSize:size];
+    if (argitu) configure(argitu, (int)size.width, (int)size.height);
+}
+- (void)viewDidChangeBackingProperties {
+    [super viewDidChangeBackingProperties];
+    if (argitu) {
+        NSSize size = [self bounds].size;
+        configure(argitu, (int)size.width, (int)size.height);
+    }
+}
+- (void)viewDidMoveToWindow {
+    [super viewDidMoveToWindow];
+    if (argitu) {
+        NSSize size = [self bounds].size;
+        configure(argitu, (int)size.width, (int)size.height);
+    }
+}
+- (void)drawRect:(NSRect)dirty {
+    (void)dirty;
+    if (!argitu || !argitu->back) return;
+    cairo_surface_t *surface = argitu->back;
+    cairo_surface_flush(surface);
+    if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) return;
+    const int width = cairo_image_surface_get_width(surface);
+    const int height = cairo_image_surface_get_height(surface);
+    const int stride = cairo_image_surface_get_stride(surface);
+    CGDataProviderRef bytes = CGDataProviderCreateWithData(NULL,
+        cairo_image_surface_get_data(surface), (size_t)stride * height, NULL);
+    CGColorSpaceRef colors = CGColorSpaceCreateDeviceRGB();
+    CGImageRef image = bytes && colors ? CGImageCreate(width, height, 8, 32, stride,
+        colors, kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst,
+        bytes, NULL, false, kCGRenderingIntentDefault) : NULL;
+    if (image) {
+        CGContextRef context = [[NSGraphicsContext currentContext] CGContext];
+        NSRect bounds = [self bounds];
+        CGContextSaveGState(context);
+        CGContextTranslateCTM(context, 0, bounds.size.height);
+        CGContextScaleCTM(context, 1, -1);
+        CGContextDrawImage(context, CGRectMake(0, 0, bounds.size.width, bounds.size.height), image);
+        CGContextRestoreGState(context);
+        CGImageRelease(image);
+    }
+    if (colors) CGColorSpaceRelease(colors);
+    if (bytes) CGDataProviderRelease(bytes);
+}
+- (void)tick:(NSTimer *)timer {
+    (void)timer;
+    if (!argitu) return;
+    if (argitu->poll) argitu->poll(argitu->poll_context);
+    redraw(argitu);
+}
+- (NSPoint)logicalPoint:(NSEvent *)event {
+    NSPoint pos = [self convertPoint:[event locationInWindow] fromView:nil];
+    if (argitu && argitu->sc > 0) {
+        pos.x = (pos.x - argitu->ox) / argitu->sc;
+        pos.y = (pos.y - argitu->oy) / argitu->sc;
+    }
+    return pos;
+}
+- (void)mouseDown:(NSEvent *)event {
+    if (!argitu || argitu->sc <= 0) return;
+    NSPoint p = [self logicalPoint:event];
+    press(argitu, p.x, p.y, 1, cocoa_modifiers(event));
+}
+- (void)rightMouseDown:(NSEvent *)event {
+    if (!argitu || argitu->sc <= 0) return;
+    NSPoint p = [self logicalPoint:event];
+    press(argitu, p.x, p.y, 3, cocoa_modifiers(event));
+}
+- (void)mouseMoved:(NSEvent *)event {
+    if (!argitu || argitu->sc <= 0) return;
+    NSPoint p = [self logicalPoint:event];
+    motion(argitu, p.x, p.y, cocoa_modifiers(event));
+}
+- (void)mouseDragged:(NSEvent *)event { [self mouseMoved:event]; }
+- (void)mouseUp:(NSEvent *)event {
+    if (!argitu) return;
+    if (argitu->drag >= 0) {
+        touch(argitu, hit_port(argitu->drag), 0);
+        argitu->drag = HIT_NONE;
+        [self mouseMoved:event]; argitu->dirty = 1;
+    }
+}
+- (void)mouseExited:(NSEvent *)event {
+    (void)event;
+    if (argitu && argitu->drag < 0) { argitu->hover = HIT_NONE; argitu->dirty = 1; }
+}
+- (void)scrollWheel:(NSEvent *)event {
+    if (!argitu || argitu->sc <= 0) return;
+    double delta = [event scrollingDeltaY];
+    if (!delta) return;
+    NSPoint p = [self logicalPoint:event];
+    press(argitu, p.x, p.y, delta > 0 ? 4 : 5, cocoa_modifiers(event));
+}
+- (void)detachEngine {
+    if (argitu && argitu->drag >= 0) {
+        touch(argitu, hit_port(argitu->drag), 0);
+        argitu->drag = HIT_NONE;
+    }
+    argitu = NULL;
+}
+@end
+
+void *argitu_ui_open(void *parent, LV2UI_Write_Function write, LV2UI_Controller con,
+    LV2UI_Touch *touch_feature, LV2UI_Resize *resize_feature, int width, int height) {
+    if (!parent || ![NSThread isMainThread]) return NULL;
+    Ui *u = calloc(1, sizeof *u); if (!u) return NULL;
+    u->write = write; u->con = con; u->touch = touch_feature; u->resize = resize_feature;
+    for (int p = 0; p < P_COUNT; ++p) { float lo, hi; limits(p, &lo, &hi, &u->v[p]); }
+    copy_slot(u, u->slot, u->v); u->drag = u->hover = u->last_hit = HIT_NONE;
+    ArgituNativeViewV2 *view = [[ArgituNativeViewV2 alloc] initWithFrame:NSMakeRect(0,0,width,height) engine:u];
+    if (!view) { free(u); return NULL; }
+    u->win = view;
+    [(NSView *)parent addSubview:view];
+    configure(u,width,height);
+    u->timer = [[NSTimer timerWithTimeInterval:1.0/30 target:view selector:@selector(tick:)
+        userInfo:nil repeats:YES] retain];
+    [[NSRunLoop mainRunLoop] addTimer:u->timer forMode:NSRunLoopCommonModes];
+    u->dirty = 1; redraw(u); return u;
+}
+void argitu_ui_close(void *handle) {
+    Ui *u = handle; if (!u) return;
+    [u->timer invalidate]; [u->timer release];
+    [(ArgituNativeViewV2 *)u->win detachEngine];
+    [u->win removeFromSuperview]; [u->win release];
+    if (u->back) cairo_surface_destroy(u->back);
+    free(u);
+}
+void argitu_ui_resize(void *handle, int width, int height) {
+    Ui *u = handle; if (u) [u->win setFrameSize:NSMakeSize(width,height)];
+}
+void argitu_ui_param(void *handle, uint32_t port, float value) {
+    if (handle) port_event(handle, port, sizeof value, 0, &value);
+}
+void argitu_ui_frame(void *handle, const float *frame, uint32_t length) {
+    if (!handle || length < F_HEADER || !isfinite(frame[F_BANDS])) return;
+    int k = (int)frame[F_BANDS];
+    if (k < 8 || k > KMAX || length < FRAME_FLOATS((unsigned)k)) return;
+    receive_frame(handle, frame, k);
+}
+void argitu_ui_set_poll(void *handle, void (*poll)(void *), void *context) {
+    Ui *u = handle; if (u) { u->poll = poll; u->poll_context = context; }
+}
+void argitu_ui_wheel(void *handle, float distance) {
+    Ui *u = handle; if (u && distance) press(u, u->mx, u->my, distance > 0 ? 4 : 5, 0);
 }
 #endif

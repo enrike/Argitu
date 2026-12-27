@@ -31,3 +31,7 @@ Laino uses native Cocoa/GDI+ drawing on macOS/Windows. Argitu shares its Cairo r
 ## Cross-project coordination
 
 Before editing build logic, platform adapters or packaging, read the current default branch and recent Actions results in **both repositories**. Reuse a proven correction from the sibling plug-in rather than rediscovering it. If the solution differs, document why. Link any relevant commit or run in the change description. Review the current release assets and report runtime-validation limitations accurately.
+
+## Editor lifecycle and real-time cost
+
+The audio engine must run identically with or without a visible custom editor. Gate display-only spectrum/meter accumulation and frame transmission on editor activity; never gate the FFT, adaptive filters, latency, learned noise-print state or loudness matching. Send a close notification when an editor is removed, with an approximately 500 ms heartbeat and two-second audio-time expiry for hosts that cache or suspend editors. No allocations or new locks on the real-time thread. Use a standard optional Atom input in Argitu LV2 and VST3 connection-point messages with an atomic request; Laino's shared instance uses lock-free atomics. Test closed/open/closed/reopened and expired-lease behaviour with sample-identical DSP outputs, including state/capture where applicable. Keep user-facing parameter IDs and existing ports unchanged; Argitu's optional activity port is appended after all existing ports.

@@ -36,7 +36,9 @@ typedef struct {              /* memoria del detector, una por canal */
 typedef struct {
     float *port[P_COUNT];
     LV2_Atom_Sequence *notify;
-    LV2_URID u_float, u_vector, u_sequence;
+    const LV2_Atom_Sequence *ui_request;
+    LV2_URID u_float, u_vector, u_sequence, u_int;
+    uint32_t ui_lease;
     float rate;
     int m, hop, block, nf, latency, K;
 
@@ -144,6 +146,7 @@ static LV2_Handle instantiate(const LV2_Descriptor *d, double rate, const char *
             a->u_float = map->map(map->handle, LV2_ATOM__Float);
             a->u_vector = map->map(map->handle, LV2_ATOM__Vector);
             a->u_sequence = map->map(map->handle, LV2_ATOM__Sequence);
+            a->u_int = map->map(map->handle, LV2_ATOM__Int);
         }
     a->rate = (float)rate;
     a->m = rate < 72000 ? 1 : rate < 144000 ? 2 : rate < 288000 ? 4 : 8;
@@ -209,7 +212,9 @@ static void activate(LV2_Handle h) { reset_state(h); }
 
 static void connect_port(LV2_Handle h, uint32_t i, void *p) {
     Aire *a = h;
-    if (i == P_NOTIFY) a->notify = p; else if (i < P_COUNT) a->port[i] = p;
+    if (i == P_NOTIFY) a->notify = p;
+    else if (i == P_UI_REQUEST) a->ui_request = p;
+    else if (i < P_COUNT) a->port[i] = p;
 }
 
 /* ---- parametros ---- */
@@ -469,7 +474,7 @@ static void stage_filter(Aire *a) {
         memmove(a->ola[c], a->ola[c] + hop, sizeof(float) * (size_t)(n - hop));
         memset(a->ola[c] + n - hop, 0, sizeof(float) * (size_t)hop);
     }
-    if ((a->ui_clock += dt) >= .033f && !a->frame_ready) {
+    if (a->ui_lease && (a->ui_clock += dt) >= .033f && !a->frame_ready) {
         float *f = a->frame; a->ui_clock = 0; a->frame_ready = 1;
         f[F_BANDS] = (float)K; f[F_LOUDNESS] = a->loudness; f[F_PEAK_IN] = a->peak_in; f[F_PEAK_OUT] = a->peak_out; f[F_DUAL] = (float)(dual ? 1 + ms : 0);
         a->peak_in = a->peak_out = 0;
@@ -493,11 +498,47 @@ static void send_frame(Aire *a) {
     seq->atom.size += need; a->frame_ready = 0;
 }
 
+/* Audio-thread-only subscription. The UI renews the lease every 500 ms;
+ * it expires in audio time if close is not forwarded by the host. */
+void argitu_request_ui(void *handle, int active) {
+    Aire *a = handle;
+    if (!active || !a->ui_lease) {
+        a->frame_ready = 0;
+        a->peak_in = a->peak_out = 0;
+        a->ui_clock = active ? .033f : 0;
+    }
+    a->ui_lease = active ? (uint32_t)(2 * a->rate) : 0;
+}
+
+static void read_ui_requests(Aire *a) {
+    const LV2_Atom_Sequence *seq = a->ui_request;
+    if (!seq || !a->u_int || seq->atom.type != a->u_sequence ||
+        seq->atom.size < sizeof seq->body) return;
+    size_t remaining = seq->atom.size - sizeof seq->body;
+    const uint8_t *pos = (const uint8_t *)(seq + 1);
+    while (remaining >= sizeof(LV2_Atom_Event)) {
+        const LV2_Atom_Event *ev = (const LV2_Atom_Event *)pos;
+        if (ev->body.size > remaining - sizeof *ev) break;
+        size_t body = ((size_t)ev->body.size + 7u) & ~(size_t)7u;
+        if (body > remaining - sizeof *ev) break;
+        if (ev->body.type == a->u_int && ev->body.size == sizeof(int32_t)) {
+            int32_t value; memcpy(&value, ev + 1, sizeof value);
+            argitu_request_ui(a, value != 0);
+        }
+        size_t step = sizeof *ev + body;
+        pos += step; remaining -= step;
+    }
+}
+
 static void run(LV2_Handle h, uint32_t n) {
     Aire *a = h;
 #if defined(__SSE2__) || defined(_M_X64)
     const unsigned csr = _mm_getcsr(); _mm_setcsr(csr | 0x8040);   /* sin denormales, solo mientras dura run() */
 #endif
+    read_ui_requests(a);
+    if (a->ui_lease && n >= a->ui_lease) argitu_request_ui(a, 0);
+    else if (a->ui_lease) a->ui_lease -= n;
+    const int metering = a->ui_lease != 0;
     if (a->port[P_LATENCY]) *a->port[P_LATENCY] = (float)a->latency;
     if (a->notify) { if (a->u_vector) send_frame(a); }
     const float *il = a->port[P_IN_L], *ir = a->port[P_IN_R]; float *ol = a->port[P_OUT_L], *or = a->port[P_OUT_R];
@@ -511,9 +552,9 @@ static void run(LV2_Handle h, uint32_t n) {
             for (uint32_t j = 0; j < c; j++) {
                 float x = il[i + j], y = ir[i + j]; const float ax = fabsf(x), ay = fabsf(y);
                 x = ax < 1e6f ? x : 0; y = ay < 1e6f ? y : 0;      /* NaN e infinitos fuera */
-                r0[j] = x; r1[j] = y; pi = fmaxf(pi, fmaxf(fabsf(x), fabsf(y)));
+                r0[j] = x; r1[j] = y; if (metering) pi = fmaxf(pi, fmaxf(fabsf(x), fabsf(y)));
                 g += k * (goal - g); if (fabsf(goal - g) < 1e-6f) g = goal;
-                const float u = q0[j] * g, v = q1[j] * g; ol[i + j] = u; or[i + j] = v; po = fmaxf(po, fmaxf(fabsf(u), fabsf(v)));
+                const float u = q0[j] * g, v = q1[j] * g; ol[i + j] = u; or[i + j] = v; if (metering) po = fmaxf(po, fmaxf(fabsf(u), fabsf(v)));
             }
             i += c; a->fill += (int)c; a->wpos = (a->wpos + (int)c) & (a->ring_n - 1);
             if (a->fill % quarter) continue;
@@ -533,6 +574,7 @@ static void run(LV2_Handle h, uint32_t n) {
 }
 
 /* The VST3 adapter consumes the same telemetry frame as the LV2 UI. */
+int argitu_frame_ready(void *handle) { return ((Aire *)handle)->frame_ready; }
 uint32_t argitu_take_frame(void *handle, float *destination, uint32_t capacity) {
     Aire *a = handle;
     const uint32_t length = FRAME_FLOATS(a->K);

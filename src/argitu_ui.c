@@ -73,7 +73,9 @@ enum { HIT_NONE = -1, HIT_ZONE = 100, HIT_LOW = 200, HIT_HIGH, HIT_DELTA, HIT_MS
 
 typedef struct {
     LV2UI_Write_Function write; LV2UI_Controller con; LV2UI_Resize *resize; LV2UI_Touch *touch;
-    LV2_URID ev_transfer, a_vector;
+    LV2_URID ev_transfer, a_vector, a_int;
+    double t_request;
+    int requested;
 #if defined(_WIN32)
     HWND win; void (*poll)(void *); void *poll_context;
 #elif defined(__APPLE__)
@@ -358,7 +360,7 @@ static void paint(Ui *u,cairo_t *c,int all) {
         }
         rule(c,24,531,936,531,LINE);
         col(c,hv==HIT_NONE?DIM:TXT,1);text(c,help,24,549,11,0,0);
-        col(c,DIM,1);text(c,"v2.0.3",936,549,10,0,1);
+        col(c,DIM,1);text(c,"v2.0.4",936,549,10,0,1);
     }
 }
 static void draw(Ui *u,int all) {
@@ -519,7 +521,30 @@ static int redraw(Ui *u) {
     if (u->dirty) { const int all = u->dirty & 1; u->dirty = 0; draw(u, all); }
     return 0;
 }
+int argitu_ui_visible(void *handle) {
+    Ui *u = handle;
+    if (!u || u->dead || !u->win) return 0;
+#if defined(_WIN32)
+    return IsWindowVisible(u->win) && !IsIconic(GetAncestor(u->win, GA_ROOT));
+#elif defined(__APPLE__)
+    NSWindow *w = [u->win window];
+    return w && [w isVisible] && ![w isMiniaturized] && ![u->win isHiddenOrHasHiddenAncestor];
+#else
+    XWindowAttributes wa;
+    guard(u->dpy);
+    int ok = XGetWindowAttributes(u->dpy, u->win, &wa);
+    unguard(u->dpy);
+    return ok && wa.map_state == IsViewable;
+#endif
+}
 #if !defined(_WIN32) && !defined(__APPLE__)
+static void request_ui(Ui *u, int active) {
+    u->t_request = now();
+    if (!u->a_int || !u->ev_transfer || !u->write || (!active && !u->requested)) return;
+    LV2_Atom_Int atom = {{sizeof(int32_t), u->a_int}, active ? 1 : 0};
+    u->write(u->con, P_UI_REQUEST, sizeof atom, u->ev_transfer, &atom);
+    u->requested = active;
+}
 static int idle(LV2UI_Handle h) {
     Ui *u = h; XEvent e;
     while (XPending(u->dpy)) {
@@ -536,6 +561,7 @@ static int idle(LV2UI_Handle h) {
             case LeaveNotify: if (u->drag < 0 && u->hover != HIT_NONE) { u->hover = HIT_NONE; u->dirty = 1; } break;
         }
     }
+    if (!u->vst3 && (u->dead || now() - u->t_request >= .5)) request_ui(u, argitu_ui_visible(u));
     return redraw(u);
 }
 #endif
@@ -569,6 +595,7 @@ static void port_event(LV2UI_Handle h, uint32_t port, uint32_t size, uint32_t fo
 #if !defined(_WIN32) && !defined(__APPLE__)
 static void cleanup(LV2UI_Handle h) {
     Ui *u = h; if (!u) return;
+    if (!u->vst3) request_ui(u, 0);
     if (u->drag >= 0) { touch(u, hit_port(u->drag), 0); u->drag = HIT_NONE; }
     guard(u->dpy);
     if (u->back) cairo_surface_destroy(u->back);
@@ -614,7 +641,7 @@ static LV2UI_Handle instantiate(const LV2UI_Descriptor *d, const char *uri, cons
         else if (!strcmp(feat[i]->URI, LV2_URID__map)) map = feat[i]->data;
     }
     if (!map || !(u->dpy = XOpenDisplay(NULL))) { free(u); return NULL; }
-    u->ev_transfer = map->map(map->handle, LV2_ATOM__eventTransfer); u->a_vector = map->map(map->handle, LV2_ATOM__Vector);
+    u->ev_transfer = map->map(map->handle, LV2_ATOM__eventTransfer); u->a_vector = map->map(map->handle, LV2_ATOM__Vector); u->a_int = map->map(map->handle, LV2_ATOM__Int);
     for (int p = 0; p < P_COUNT; p++) { float lo, hi; limits(p, &lo, &hi, &u->v[p]); }
     copy_slot(u, u->slot, u->v); u->drag = u->hover = u->last_hit = HIT_NONE;
     const char *dpi = XGetDefault(u->dpy, "Xft", "dpi"); double z = dpi ? clampd(floor(atof(dpi) / 96 * 4 + .5) / 4, 1, 2) : 1;
@@ -623,7 +650,7 @@ static LV2UI_Handle instantiate(const LV2UI_Descriptor *d, const char *uri, cons
     const int w = (int)(W * z), hh = (int)(H * z);
     if (!x11_create(u, parent ? parent : DefaultRootWindow(u->dpy), w, hh)) { cleanup(u); return NULL; }
     if (u->resize && u->resize->ui_resize) u->resize->ui_resize(u->resize->handle, w, hh);
-    *widget = (LV2UI_Widget)(uintptr_t)u->win; return u;
+    *widget = (LV2UI_Widget)(uintptr_t)u->win; request_ui(u, 1); return u;
 }
 
 static const LV2UI_Idle_Interface idle_iface = { idle };

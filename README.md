@@ -15,6 +15,7 @@ Argitu is an adaptive spectral equalizer that continuously analyses the incoming
 - Five frequency regions with independent sensitivity, and adjustable lower and upper processing limits.
 - Stereo linking, Mid/Side operation, Delta monitoring, latency-compensated bypass and Mix.
 - Real-time spectrum, correction curves, input/output meters and loudness difference with a Match button.
+- Display telemetry runs on demand when the editor is visible (2.0.4+); closing it avoids graphical spectrum and peak calculations without changing audio or loudness matching.
 - A/B comparison, direct-access horizontal sliders, mouse-wheel and fine adjustment, right-click or double-click reset, and explicit zoom controls.
 
 ## Downloads

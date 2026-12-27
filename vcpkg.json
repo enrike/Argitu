@@ -1,5 +1,5 @@
 {
   "name": "argitu",
-  "version-string": "2.0.3",
+  "version-string": "2.0.4",
   "dependencies": [{"name": "cairo", "default-features": false}]
 }

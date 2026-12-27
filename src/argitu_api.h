@@ -8,10 +8,13 @@
 extern "C" {
 #endif
 const LV2_Descriptor *lv2_descriptor(uint32_t index);
+void argitu_request_ui(void *handle,int active);
+int argitu_frame_ready(void *handle);
 uint32_t argitu_take_frame(void *handle,float *destination,uint32_t capacity);
 #if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)
 void *argitu_ui_open(void *parent, LV2UI_Write_Function write, LV2UI_Controller con, LV2UI_Touch *touch_feature, LV2UI_Resize *resize_feature, int width,int height);
 void argitu_ui_close(void *handle);
+int argitu_ui_visible(void *handle);
 void argitu_ui_resize(void *handle,int width,int height);
 void argitu_ui_param(void *handle,uint32_t port,float value);
 void argitu_ui_frame(void *handle,const float *frame,uint32_t length);

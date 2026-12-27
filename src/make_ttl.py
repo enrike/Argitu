@@ -72,13 +72,15 @@ def ports():
                '    rdfs:comment "Loudness change (LU) before Output. Set Output to the opposite value to compare at equal volume." ;\n    unit:unit unit:db')
     yield 26, ('a atom:AtomPort , lv2:OutputPort ;\n    lv2:index 26 ;\n    lv2:symbol "notify" ;\n    lv2:name "UI notify" ;\n    atom:bufferType atom:Sequence ;\n    atom:supports atom:Vector ;\n'
                '    rsz:minimumSize 16384 ;\n    lv2:portProperty lv2:connectionOptional')
+    yield 27, ('a atom:AtomPort , lv2:InputPort ;\n    lv2:index 27 ;\n    lv2:symbol "ui_request" ;\n    lv2:name "UI activity" ;\n    atom:bufferType atom:Sequence ;\n    atom:supports atom:Int ;\n'
+               '    lv2:portProperty lv2:connectionOptional')
 
 plugin = PFX + f"""<{URI}>
   a lv2:Plugin , lv2:EQPlugin , doap:Project ;
   doap:name "Argitu — Adaptive Spectral EQ" ;
   doap:maintainer [ foaf:name "Enrique Hurtado" ] ;
   lv2:minorVersion 2 ;
-  lv2:microVersion 3 ;
+  lv2:microVersion 4 ;
   rdfs:comment "Adaptive spectral EQ that cleans resonances, mud, harshness and sibilance in mixing and mastering." ;
   lv2:optionalFeature lv2:hardRTCapable , urid:map ;
   ui:ui <{URI}#ui> ;

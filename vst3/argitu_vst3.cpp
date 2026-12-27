@@ -14,6 +14,8 @@
 #include <memory>
 #include <cstring>
 #include <mutex>
+#include <atomic>
+#include <chrono>
 
 using namespace Steinberg;
 using namespace Steinberg::Vst;
@@ -121,8 +123,16 @@ public:
  }
  tresult PLUGIN_API setParamNormalized(ParamID tag,ParamValue value) override;
  IPlugView* PLUGIN_API createView(FIDString name) override;
- void editorOpened(Editor* e){editor_=e;}
- void editorClosed(Editor* e){if(editor_==e)editor_=nullptr;}
+ void requestTelemetry(bool active){
+  if(auto* msg=allocateMessage()){
+   msg->setMessageID(active?"Argitu.UI.Open":"Argitu.UI.Close");
+   sendMessage(msg);msg->release();
+  }
+ }
+ void editorOpened(Editor* e){editor_=e;requestTelemetry(true);}
+ void editorClosed(Editor* e){
+  if(editor_==e){editor_=nullptr;requestTelemetry(false);std::lock_guard<std::mutex> lock(frameMutex_);frame_.length=0;++serial_;}
+ }
  bool readFrame(Frame& f,uint64& serial){
   std::lock_guard<std::mutex> lock(frameMutex_);
   if(serial==serial_)return false; f=frame_;serial=serial_;return true;
@@ -167,6 +177,8 @@ class Editor final : public CPluginView {
  void* ui_=nullptr;
  std::array<bool,parameterCount> grabbed_{};
  uint64 serial_=0;
+ std::chrono::steady_clock::time_point lastRequest_{};
+ bool requested_=true;
 #if defined(__linux__)
  Linux::IRunLoop* runLoop_=nullptr;
  X11Timer* timer_=nullptr;
@@ -207,8 +219,14 @@ class Editor final : public CPluginView {
   return e.plugFrame&&e.plugFrame->resizeView(&e,&r)==kResultOk?0:1;
  }
  static void poll(void* handle){
-  auto& e=*static_cast<Editor*>(handle);Frame f{};
-  if(e.controller_->readFrame(f,e.serial_))argitu_ui_frame(e.ui_,f.data,f.length);
+  auto& e=*static_cast<Editor*>(handle);
+  const auto now=std::chrono::steady_clock::now();
+  if(now-e.lastRequest_>=std::chrono::milliseconds(500)){
+   const bool visible=argitu_ui_visible(e.ui_)!=0;
+   if(visible||e.requested_)e.controller_->requestTelemetry(visible);
+   e.requested_=visible;e.lastRequest_=now;
+  }
+  if(e.requested_){Frame f{};if(e.controller_->readFrame(f,e.serial_))argitu_ui_frame(e.ui_,f.data,f.length);}
  }
  LV2UI_Touch touch_{this,touch};
  LV2UI_Resize resize_{this,resize};
@@ -229,6 +247,7 @@ public:
   if(CPluginView::attached(parent,type)!=kResultOk)return kResultFalse;
   ui_=argitu_ui_open(parent,write,this,&touch_,&resize_,rect.getWidth(),rect.getHeight());
   if(!ui_){CPluginView::removed();return kResultFalse;}
+  requested_=true;lastRequest_=std::chrono::steady_clock::now();
   controller_->editorOpened(this);
   for(size_t i=0;i<parameterCount;++i)update(static_cast<ParamID>(i),controller_->getParamNormalized(static_cast<ParamID>(i)));
   argitu_ui_set_poll(ui_,poll,this);
@@ -305,6 +324,7 @@ class Processor final : public AudioEffect {
  std::array<float,P_COUNT> controls_{};
  Values values_=initialValues();
  float latency_=0,loudness_=0;
+ std::atomic<int> uiRequest_{0};
  DataExchangeHandler exchange_{this,[](DataExchangeHandler::Config& c,const ProcessSetup&){c.blockSize=sizeof(Frame);c.numBlocks=8;c.alignment=32;return true;}};
  void freeDSP(){if(dsp_){desc_->cleanup(dsp_);dsp_=nullptr;}}
  bool create(double rate){
@@ -330,7 +350,14 @@ public:
   const auto r=AudioEffect::connect(other);if(r==kResultOk)exchange_.onConnect(other,context_);return r;
  }
  tresult PLUGIN_API disconnect(IConnectionPoint* other) override{
+  uiRequest_.store(-1,std::memory_order_relaxed);
   exchange_.onDisconnect(other);return AudioEffect::disconnect(other);
+ }
+ tresult PLUGIN_API notify(IMessage* msg) override {
+  const auto* id=msg?msg->getMessageID():nullptr;
+  if(id&&!std::strcmp(id,"Argitu.UI.Open")){uiRequest_.store(1,std::memory_order_relaxed);return kResultOk;}
+  if(id&&!std::strcmp(id,"Argitu.UI.Close")){uiRequest_.store(-1,std::memory_order_relaxed);return kResultOk;}
+  return AudioEffect::notify(msg);
  }
  tresult PLUGIN_API setBusArrangements(SpeakerArrangement* in,int32 ni,SpeakerArrangement* out,int32 no) override {
   if(ni!=1||no!=1||!in||!out||in[0]!=SpeakerArr::kStereo||out[0]!=SpeakerArr::kStereo)return kResultFalse;
@@ -375,6 +402,8 @@ public:
   }
   if(!dsp_||data.symbolicSampleSize!=kSample32||!data.inputs||!data.outputs||
      data.inputs[0].numChannels!=2||data.outputs[0].numChannels!=2)return kResultFalse;
+  const int request=uiRequest_.exchange(0,std::memory_order_relaxed);
+  if(request)argitu_request_ui(dsp_,request>0);
   auto& ib=data.inputs[0];auto& ob=data.outputs[0];
   const float* in[2]={nullptr,nullptr};float* out[2]={nullptr,nullptr};
   for(int c=0;c<2;++c){
@@ -396,8 +425,8 @@ public:
    desc_->connect_port(dsp_,P_OUT_L,out[0]?out[0]+pos:sinkL.data());
    desc_->connect_port(dsp_,P_OUT_R,out[1]?out[1]+pos:sinkR.data());
    desc_->run(dsp_,static_cast<uint32>(count));
-   Frame frame{};frame.length=argitu_take_frame(dsp_,frame.data,FRAME_FLOATS(KMAX));
-   if(frame.length){
+   if(argitu_frame_ready(dsp_)){
+    Frame frame{};frame.length=argitu_take_frame(dsp_,frame.data,FRAME_FLOATS(KMAX));
     auto block=exchange_.getCurrentOrNewBlock();
     if(block.blockID!=InvalidDataExchangeBlockID&&block.data){
      if(block.size>=sizeof frame){std::memcpy(block.data,&frame,sizeof frame);exchange_.sendCurrentBlock();}
@@ -419,7 +448,7 @@ public:
 
 BEGIN_FACTORY_DEF("Enrique Hurtado","https://www.ixi-audio.net/","")
  DEF_CLASS2(INLINE_UID_FROM_FUID(processorUID),PClassInfo::kManyInstances,
-  kVstAudioEffectClass,"Argitu",Vst::kDistributable,"Fx|EQ","2.0.3",kVstVersionString,Processor::createInstance)
+  kVstAudioEffectClass,"Argitu",Vst::kDistributable,"Fx|EQ","2.0.4",kVstVersionString,Processor::createInstance)
  DEF_CLASS2(INLINE_UID_FROM_FUID(controllerUID),PClassInfo::kManyInstances,
-  kVstComponentControllerClass,"Argitu Controller",0,"","2.0.3",kVstVersionString,Controller::createInstance)
+  kVstComponentControllerClass,"Argitu Controller",0,"","2.0.4",kVstVersionString,Controller::createInstance)
 END_FACTORY
